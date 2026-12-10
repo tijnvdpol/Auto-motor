@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+v8-motor-foto-*.png
+test-results/
+playwright-report/

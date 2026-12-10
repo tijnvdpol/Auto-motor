@@ -1,0 +1,1827 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V8 met roots-blower · 3D</title>
+<style>
+  :root { --accent: #ff5a36; --tekst: #f2f2f2; --zacht: #9aa3ad; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07080b; color: var(--tekst);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  canvas { display: block; }
+
+  #laden { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 26px; letter-spacing: .04em; color: var(--zacht); background: #07080b; z-index: 10; transition: opacity .8s; }
+  #laden.weg { opacity: 0; pointer-events: none; }
+
+  #titel { position: fixed; top: 26px; left: 30px; pointer-events: none; text-shadow: 0 2px 12px #000; }
+  #titel .t1 { font-size: 30px; font-weight: 700; letter-spacing: .02em; }
+  #titel .t1 b { color: var(--accent); }
+  #titel .t2 { font-size: 16px; color: var(--zacht); margin-top: 4px; }
+
+  #paneel { position: fixed; left: 26px; bottom: 26px; width: 372px; padding: 20px 22px;
+    background: rgba(14, 16, 20, .72); border: 1px solid rgba(255,255,255,.09); border-radius: 18px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .tpm-rij { display: flex; align-items: baseline; gap: 10px; }
+  #tpm { font-size: 68px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; transition: color .3s; }
+  #tpm.rood { color: var(--accent); }
+  .eenheid { font-size: 22px; color: var(--zacht); font-weight: 600; }
+  .balk { height: 6px; border-radius: 3px; background: rgba(255,255,255,.08); margin: 12px 0 16px; overflow: hidden; }
+  .balk.klein { height: 4px; margin: 6px 0 4px; }
+  #gasBalk { height: 100%; width: 0; background: #c8141c; }
+  #tpmBalk { height: 100%; width: 0; background: linear-gradient(90deg, #3ec46d, #ffc53d 65%, var(--accent)); }
+  label { display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: var(--zacht); margin-top: 6px; }
+  label span { color: var(--tekst); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 6px 0 4px; height: 22px; }
+  .knoppen { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { flex: 1 1 auto; font: inherit; font-size: 15px; font-weight: 600; color: var(--tekst); cursor: pointer;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 10px 12px; }
+  button:hover { background: rgba(255,255,255,.14); }
+  button.actief { background: var(--accent); border-color: var(--accent); color: #fff; }
+  kbd { font: inherit; font-size: 11px; opacity: .65; border: 1px solid rgba(255,255,255,.3); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+  #fps { margin-top: 12px; font-size: 12px; color: #6b737c; font-variant-numeric: tabular-nums; }
+
+  .knoppen { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .knoppen button { font-size: 14px; white-space: nowrap; padding: 10px 6px; }
+  button.uit { opacity: .45; }
+  label kbd { margin-right: auto; margin-left: 8px; }
+
+  #infokaart { position: fixed; top: 26px; right: 30px; width: 400px; padding: 22px 24px 20px;
+    background: rgba(14, 16, 20, .8); border: 1px solid rgba(255,255,255,.1); border-left: 4px solid var(--accent);
+    border-radius: 16px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    opacity: 0; transform: translateY(-10px); transition: opacity .25s, transform .25s; pointer-events: none; }
+  #infokaart.open { opacity: 1; transform: none; pointer-events: auto; }
+  #kaartNaam { font-size: 28px; font-weight: 700; margin-bottom: 10px; padding-right: 30px; }
+  #kaartTekst { font-size: 18px; line-height: 1.5; color: #d6dbe0; }
+  #kaartLive { margin-top: 14px; font-size: 17px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+  #kaartLive:empty { display: none; }
+  #kaartSluit { position: absolute; top: 12px; right: 12px; flex: none; width: 34px; height: 34px; padding: 0; font-size: 22px; line-height: 1; border-radius: 50%; }
+
+  #hoverLabel { position: fixed; pointer-events: none; padding: 7px 13px; border-radius: 999px; font-size: 16px; font-weight: 600;
+    background: rgba(255, 90, 54, .92); color: #fff; box-shadow: 0 4px 16px rgba(0,0,0,.4); opacity: 0; transition: opacity .12s; white-space: nowrap; }
+  #hoverLabel.zichtbaar { opacity: 1; }
+
+  #showBalk { position: fixed; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.06); opacity: 0; transition: opacity .4s; }
+  #showBalk.zichtbaar { opacity: 1; }
+  #showVoortgang { height: 100%; width: 0; background: var(--accent); }
+  body.show #paneel { opacity: .35; transition: opacity .6s; }
+  body.show #paneel:hover { opacity: 1; }
+
+  /* Foto-modus: het gewone paneel maakt plaats voor een eigen paneel */
+  #fotoPaneel { position: fixed; left: 26px; bottom: 26px; width: 372px; padding: 20px 22px;
+    background: rgba(14, 16, 20, .72); border: 1px solid rgba(255,255,255,.09); border-radius: 18px;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .35s, transform .35s; }
+  body.foto #fotoPaneel { opacity: 1; transform: none; pointer-events: auto; }
+  body.foto #paneel, body.foto #titel, body.foto #infokaart, body.foto #hoverLabel { opacity: 0 !important; pointer-events: none !important; }
+  #paneel, #titel { transition: opacity .35s; }
+  .fotoKop { display: flex; align-items: baseline; justify-content: space-between; }
+  .fotoKop b { font-size: 26px; }
+  #fotoStatus { font-size: 14px; color: var(--zacht); font-variant-numeric: tabular-nums; }
+  #fotoBalk { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  .fotoHint { font-size: 13px; color: #6b737c; margin-top: 10px; line-height: 1.45; }
+  #fotoPaneel .knoppen { grid-template-columns: 1fr 1fr; }
+  body.foto #fotoPaneel.klaar #fotoOpslaan { background: var(--accent); border-color: var(--accent); }
+
+  #melding { position: fixed; bottom: 26px; right: 30px; max-width: 360px; padding: 12px 16px; border-radius: 12px;
+    background: rgba(14,16,20,.85); border: 1px solid rgba(255,255,255,.1); font-size: 15px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #melding.zichtbaar { opacity: 1; }
+</style>
+
+<!-- Three.js via jsDelivr met een vast versienummer (r170). De path tracer (foto-modus) wordt pas geladen als je hem opent.
+     three-gpu-pathtracer 0.0.23 is de laatste versie die met three r170 werkt; nieuwere versies vragen r180+. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three/examples/jsm/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js",
+    "three-gpu-pathtracer": "https://cdn.jsdelivr.net/npm/three-gpu-pathtracer@0.0.23/build/index.module.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="laden">Motor wordt gebouwd…</div>
+
+<div id="titel">
+  <div class="t1">V8 <b>·</b> roots-blower</div>
+  <div class="t2">90° crossplane · ontstekingsvolgorde 1-8-4-3-6-5-7-2</div>
+</div>
+
+<div id="paneel">
+  <div class="tpm-rij"><div id="tpm">0</div><div class="eenheid">tpm</div></div>
+  <div class="balk"><div id="tpmBalk"></div></div>
+  <label>Toerental <span id="doelTxt">800</span></label>
+  <input type="range" id="toeren" min="0" max="7000" step="50" value="800">
+  <label>Uit elkaar <kbd>E</kbd><span id="explodeTxt">0%</span></label>
+  <input type="range" id="explode" min="0" max="100" step="1" value="0">
+  <label>Slow-motion <span id="slowTxt">×25</span></label>
+  <input type="range" id="slow" min="1" max="60" step="1" value="25">
+  <label>Gasklep <span id="gasTxt">0%</span></label>
+  <div class="balk klein"><div id="gasBalk"></div></div>
+  <div class="knoppen">
+    <button id="startStop">Stop<kbd>spatie</kbd></button>
+    <button id="show">Show<kbd>S</kbd></button>
+    <button id="foto" title="Foto-modus met path tracing">Foto<kbd>F</kbd></button>
+    <button id="resetCamera">Reset camera</button>
+    <button id="doorkijk">Doorkijk</button>
+    <button id="kwaliteit">Kwaliteit: hoog</button>
+  </div>
+  <div id="fps"></div>
+</div>
+
+<div id="infokaart">
+  <button id="kaartSluit" aria-label="Sluiten">×</button>
+  <div id="kaartNaam"></div>
+  <div id="kaartTekst"></div>
+  <div id="kaartLive"></div>
+</div>
+<div id="hoverLabel"></div>
+<div id="showBalk"><div id="showVoortgang"></div></div>
+<div id="fotoPaneel">
+  <div class="fotoKop"><b>Foto-modus</b><span id="fotoStatus"></span></div>
+  <div class="balk"><div id="fotoBalk"></div></div>
+  <label>Onscherpte <span id="dofTxt">uit</span></label>
+  <input type="range" id="dof" min="0" max="100" step="1" value="0">
+  <label>Belichting <span id="belichtingTxt">0</span></label>
+  <input type="range" id="belichting" min="-100" max="100" step="5" value="0">
+  <div class="fotoHint">Sleep om te draaien, scroll om te zoomen. Klik op een onderdeel om erop scherp te stellen.
+    De motor staat stil zolang de foto-modus open is.</div>
+  <div class="knoppen">
+    <button id="fotoOpslaan">Opslaan als PNG</button>
+    <button id="fotoTerug">Terug<kbd>F</kbd></button>
+  </div>
+</div>
+<div id="melding"></div>
+
+<!-- Vangnet: als Three.js niet geladen kan worden, toon een nette melding in plaats van een leeg scherm -->
+<script>
+  setTimeout(function () {
+    if (!window.__motorGestart) {
+      document.getElementById('laden').textContent = 'Three.js kon niet geladen worden. Controleer de internetverbinding en herlaad de pagina.';
+    }
+  }, 12000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+window.__motorGestart = true;
+
+/* =====================================================================
+   INSTELBARE WAARDEN
+   1 eenheid ≈ 10 cm. De krukas ligt langs de Z-as (voorkant = +Z),
+   Y is omhoog. Linkerbank (cilinders 1-3-5-7) ligt aan de +X-kant.
+   ===================================================================== */
+const MATEN = {
+  boring: 1.02,              // cilinderdiameter
+  krukStraal: 0.45,          // r = halve slag
+  drijfstangLengte: 1.50,    // l = hart-op-hart drijfstang
+  cilAfstand: 1.12,          // hart-op-hart afstand tussen cilinders in één bank
+  bankVerschuiving: 0.24,    // linkerbank staat iets naar voren t.o.v. rechts (2 stangen per krukpen)
+  vHoek: 90,                 // graden tussen de cilinderbanken
+  zuigerKop: 0.35,           // zuigerpen → bovenkant zuiger
+  dekHoogte: 2.32,           // krukas-hart → bovenkant blok, gemeten langs de cilinderas
+  kopHoogte: 0.62,           // dikte cilinderkop
+  nokHoogte: 1.25,           // nokkenas ligt zo ver boven de krukas, midden in de V
+  nokBasis: 0.16,            // basiscirkel van de nokken
+  klepLift: 0.14,            // maximale kleplichthoogte
+  tuimelaarVerhouding: 1.5,  // klepkant / stoterkant van de tuimelaar
+  klepAfstandZ: 0.24,        // inlaat- en uitlaatklep liggen ± zoveel naast het cilinderhart
+  veerLengte: 0.30,          // lengte klepveer (gesloten klep)
+};
+
+// Kleptiming in krukasgraden; 0° = bovenste dode punt bij ontsteking van die cilinder
+const KLEPTIMING = {
+  uitlaat: { open: 130, duur: 250 },   // opent 50° voor ODP, sluit 20° na BDP
+  inlaat:  { open: 340, duur: 250 },   // opent 20° voor BDP, sluit 50° na ODP
+};
+
+const ONTSTEKINGSVOLGORDE = [1, 8, 4, 3, 6, 5, 7, 2];
+const TOERENTAL = { max: 7000, stationair: 800 };
+const SLOWMO_STANDAARD = 25;       // animatie loopt op toerental / deze factor
+const OPTOEREN_SNELHEID = 2.0;     // hoe snel het toerental de schuif volgt (hoger = feller)
+const AFTOEREN_SNELHEID = 1.3;
+const BLOWER_OVERBRENGING = 1.5;   // blower draait 1,5× krukas
+const KRUKPOELIE_STRAAL = 0.72;    // blowerpoelie = krukpoelie / overbrenging
+const RIEM_STEEK = 0.10;           // afstand tussen tanden van riem en poelies
+const TRILLING = 0.010;
+// Gaskleppen op de luchtinlaat: volgen het "gaspedaal" (de toerentalschuif), niet direct het toerental
+const GASKLEP = {
+  maxHoek: 85,          // graden bij vol gas
+  stationair: 0.06,     // 0–1: op stationair staan de kleppen op een kier
+  constant: 0.75,       // extra opening bij een constant toerental, schaalt met tpm / max
+  optoerMarge: 150,     // tpm verschil waarbij de kleppen vol open (optoeren) of dicht (aftoeren) gaan
+  reactie: 9,           // hoe snel de kleppen bewegen (hoger = sneller)
+};
+
+// Exploded view. Per onderdeel (naam vóór de eerste "_"): [richting, afstand, fase].
+// richting: 'op', 'neer', 'voor', 'achter', 'zij' (weg van het midden) of 'bank' (langs de cilinderas).
+// fase 0 = buitenste onderdelen, gaan als eerste los; fase 4 = binnenste, gaan als laatste.
+const EXPLODE = {
+  duur: 2.8,            // seconden voor helemaal uit of in elkaar
+  venster: 0.45,        // welk deel van die tijd één onderdeel onderweg is (overlap = vloeiend openvouwen)
+  motorOmhoog: 1.5,     // hele motor gaat omhoog zodat de carterpan niet door de vloer zakt
+  fasen: 5,
+  onderdelen: {
+    luchtinlaat:       ['op', 4.2, 0],  gaskleppen:     ['op', 4.2, 0],
+    uitlaatspruitstuk: ['zij', 1.6, 0], blowerriem:     ['voor', 2.0, 0],
+    blowerhuis:        ['op', 3.0, 1],  klepdeksel:     ['bank', 2.6, 1],
+    carterpan:         ['neer', 1.8, 1], krukaspoelie:  ['voor', 1.2, 1], blowerpoelie: ['voor', 1.2, 1],
+    blowerrotor:       ['op', 1.6, 2],  inlaatspruitstuk: ['op', 1.0, 2],
+    tuimelaar:         ['bank', 2.0, 2], vliegwiel:     ['achter', 1.3, 2], distributiedeksel: ['voor', 0.6, 2],
+    cilinderkop:       ['bank', 1.3, 3], klep:          ['bank', 1.3, 3], klepveer: ['bank', 1.3, 3],
+    stoterstang:       ['bank', 1.1, 3],
+    zuiger:            ['bank', 1.0, 4], drijfstang:    ['bank', 0.2, 4], krukas: ['neer', 1.0, 4],
+    klepstoter:        ['bank', 0.6, 4], distributieketting: ['voor', 0.35, 4],
+  },
+};
+
+// Show-modus (±45 s). Camera: elke 3 seconden een sleutelpositie [azimut°, hoogte°, afstand, doelX, doelY, doelZ];
+// azimut 0 = recht van voren, 90 = van rechts (+X). Daartussen loopt een vloeiende spline.
+const SHOW = {
+  duur: 45,
+  camera: [
+    [40, 15, 18.5, 0, 1.9, -0.2], [62, 13, 17, 0, 1.9, -0.2], [88, 12, 16.5, 0, 2.0, -0.2], [115, 15, 18, 0, 2.4, -0.2],
+    [150, 20, 23, 0, 3.8, -0.3], [200, 21, 26, 0, 5.0, -0.3], [260, 20, 26, 0, 5.0, -0.3], [320, 20, 16, 0, 6.0, 0],
+    [365, 18, 9.5, 0, 6.8, 0.3], [380, 16, 9.0, 0.2, 6.6, 0.3], [385, -10, 7.5, 1.8, 3.4, 0.2], [400, -12, 7.0, 1.8, 3.3, 0],
+    [425, 14, 17, 0, 3.0, -0.2], [410, 15, 19, 0, 2.0, -0.2], [400, 15, 18.5, 0, 1.9, -0.2], [400, 15, 18.5, 0, 1.9, -0.2],
+  ],
+  toeren: [[0, 800], [5, 5200], [8.5, 2200], [17, 4500], [19.5, 2500], [37, 800]],   // [seconde, toerental]
+  explode: [[10, 1], [33, 0]],                                                           // [seconde, 0 = dicht / 1 = uit elkaar]
+  explodeDuur: 5,       // in de show gaat het uit elkaar halen rustiger
+};            // amplitude van de trilling op stationair (radialen)
+const VLOER_Y = -1.75;
+const CAMERA_START = { positie: [11.5, 6.6, 13.5], doel: [0, 1.9, -0.2] };
+const BEELD_VERSCHUIVING = 170;  // px: motor iets naar rechts, weg van het paneel
+
+// Foto-modus (path tracing)
+const FOTO = {
+  doelSamples: 600,       // daarna stopt de path tracer; meer samples = minder ruis
+  bounces: 6,             // hoe vaak een lichtstraal mag weerkaatsen (chroom en spiegelingen)
+  pixelRatio: 1.5,        // renderresolutie t.o.v. CSS-pixels; ook de PNG-resolutie (1920 px breed scherm → 2880 px foto)
+  maxOnscherpte: 1400,    // lensopening bij onscherpte 100% (mm, schaal van de path tracer)
+  lamellen: 6,            // zeskantige bokeh
+  softbox: { positie: [6, 13, 9], intensiteit: 620, straal: 3.2 },   // zacht hoofdlicht i.p.v. de harde key light
+  vloerKleur: 0x1c1f24,
+  omgevingVervaging: 0.18,   // 0 = scherpe reflecties met meer ruis, hoger = rustiger maar vager chroom
+};
+
+const KLEUREN = {
+  achtergrondMidden: '#2a3039',
+  achtergrondRand: '#050608',
+  gietAlu: 0x9a9fa5,
+  gepolijstAlu: 0xe4e7ea,
+  chroom: 0xffffff,
+  staal: 0x8d9299,
+  donkerStaal: 0x4a4e55,
+  rubber: 0xffffff,          // de riem krijgt zijn kleur uit een textuur
+  rood: 0xa40d14,
+  header: 0xc9c2b8,
+  porselein: 0xf4f1ea,
+};
+
+/* =====================================================================
+   AFGELEIDE WAARDEN EN MOTORGEOMETRIE
+   ===================================================================== */
+const DEG = Math.PI / 180;
+const KR = MATEN.krukStraal, DL = MATEN.drijfstangLengte, DEK = MATEN.dekHoogte;
+const mod = (a, n) => ((a % n) + n) % n;
+const V2 = (x, y) => new THREE.Vector2(x, y);
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
+// Twee cilinderbanken. beta = hoek van de cilinderas t.o.v. verticaal (positief = naar +X).
+// "binnen" = welke kant (in het bankassenstelsel) naar het midden van de V wijst.
+const BANKEN = {
+  links:  { id: 'links',  beta: +MATEN.vHoek / 2 * DEG, binnen: -1, zVerschuif: +MATEN.bankVerschuiving / 2, cilinders: [1, 3, 5, 7] },
+  rechts: { id: 'rechts', beta: -MATEN.vHoek / 2 * DEG, binnen: +1, zVerschuif: -MATEN.bankVerschuiving / 2, cilinders: [2, 4, 6, 8] },
+};
+
+// Omrekenen van bank-coördinaten (x' dwars, y' langs de cilinderas) naar motor-coördinaten
+function bankNaarWereld(bank, x, y, z = 0) {
+  const c = Math.cos(bank.beta), s = Math.sin(bank.beta);
+  return V3(x * c + y * s, -x * s + y * c, z);
+}
+function wereldNaarBank(bank, x, y) {
+  const c = Math.cos(bank.beta), s = Math.sin(bank.beta);
+  return V2(x * c - y * s, x * s + y * c);
+}
+
+const penZ = p => (1.5 - p) * MATEN.cilAfstand;   // krukpen 0 = voorste
+
+// Ontstekingsmoment per cilinder: elke 90° krukas één ontsteking (720° / 8)
+const ontstekingsHoek = {};
+ONTSTEKINGSVOLGORDE.forEach((nr, i) => { ontstekingsHoek[nr] = i * 720 / 8; });
+
+// Hoek van elke krukpen, afgeleid uit de ontstekingsvolgorde:
+// cilinder staat in BDP als (krukashoek + penhoek) gelijk is aan de bankhoek.
+const penFaseGraden = BANKEN.links.cilinders.map(nr => mod(BANKEN.links.beta / DEG - ontstekingsHoek[nr], 360));
+BANKEN.rechts.cilinders.forEach((nr, p) => {
+  const fout = mod(BANKEN.rechts.beta / DEG - penFaseGraden[p] - ontstekingsHoek[nr], 360);
+  if (Math.abs(fout) > 1e-6 && Math.abs(fout - 360) > 1e-6) console.warn('Ontstekingsvolgorde past niet bij crossplane-krukas voor cilinder', nr);
+});
+
+// Alle cilinders met hun positie en kleppen
+const cilinders = [];
+for (const bank of [BANKEN.links, BANKEN.rechts]) {
+  bank.cilinders.forEach((nr, i) => {
+    const z = penZ(i) + bank.zVerschuif;
+    const vooruitlaat = i % 2 === 0;            // patroon per bank: U-I-I-U-U-I-I-U
+    const c = { nr, bank, pen: i, index: i, z, penFase: penFaseGraden[i] * DEG, kleppen: {} };
+    for (const soort of ['inlaat', 'uitlaat']) {
+      const t = KLEPTIMING[soort];
+      const voor = (soort === 'uitlaat') === vooruitlaat;
+      c.kleppen[soort] = { soort, z: z + (voor ? 1 : -1) * MATEN.klepAfstandZ, open: t.open, duur: t.duur };
+    }
+    cilinders.push(c);
+  });
+}
+cilinders.sort((a, b) => a.nr - b.nr);
+
+/* =====================================================================
+   RENDERER, SCÈNE, CAMERA
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.info.autoReset = false;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(11.5, 6.6, 13.5);
+function zetBeeldVerschuiving() { camera.setViewOffset(innerWidth, innerHeight, -BEELD_VERSCHUIVING, 0, innerWidth, innerHeight); }
+zetBeeldVerschuiving();
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.9, -0.2);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 5;
+controls.maxDistance = 32;
+controls.maxPolarAngle = 88 * DEG;
+controls.update();
+
+// Donkere studio-achtergrond: radiaal verloop als schermvullende textuur
+function maakAchtergrond() {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(256, 230, 20, 256, 256, 380);
+  grad.addColorStop(0, KLEUREN.achtergrondMidden);
+  grad.addColorStop(1, KLEUREN.achtergrondRand);
+  g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+scene.background = maakAchtergrond();
+// Dezelfde achtergrond ook achter het canvas: in de foto-modus is de path-traced achtergrond doorzichtig
+document.body.style.background = `#07080b url(${scene.background.image.toDataURL()}) center / 100% 100% no-repeat`;
+
+// Omgevingsbelichting voor de reflecties: RoomEnvironment, niets te downloaden
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.85;
+
+// Key light met zachte schaduw, plus koel en warm strijklicht voor de randen
+const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.6);
+keyLight.position.set(6, 13, 9);
+keyLight.target.position.set(0, 1, -0.3);
+keyLight.castShadow = true;
+Object.assign(keyLight.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 45 });
+keyLight.shadow.bias = -0.0004;
+keyLight.shadow.normalBias = 0.025;
+scene.add(keyLight, keyLight.target);
+
+const randKoel = new THREE.DirectionalLight(0x8fb2ff, 1.6);
+randKoel.position.set(-9, 5, -8);
+const randWarm = new THREE.DirectionalLight(0xff8a3d, 1.1);
+randWarm.position.set(9, 2.5, -7);
+scene.add(randKoel, randWarm, new THREE.HemisphereLight(0xb8c8ff, 0x1a120c, 0.35));
+
+// Vloer die alleen schaduw ontvangt (de achtergrond blijft zichtbaar)
+const vloer = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.55 }));
+vloer.rotation.x = -Math.PI / 2;
+vloer.position.y = VLOER_Y;
+vloer.receiveShadow = true;
+vloer.name = 'vloer';
+scene.add(vloer);
+
+/* =====================================================================
+   MATERIALEN
+   ===================================================================== */
+// Ruistextuur voor het licht ruwe gietaluminium
+function ruisTextuur() {
+  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) {
+    const v = 170 + Math.random() * 85;
+    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 2.5);
+  return t;
+}
+const ruis = ruisTextuur();
+
+// Getande riem: donkere strepen die meeschuiven als de riem loopt
+function riemTextuur() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 16;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1b1c1e'; g.fillRect(0, 0, 64, 16);
+  g.fillStyle = '#0a0a0b'; g.fillRect(0, 0, 26, 16);
+  g.fillStyle = '#2a2b2e'; g.fillRect(26, 0, 3, 16);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const MAT = {
+  gietAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gietAlu, metalness: 1, roughness: 0.62,
+    roughnessMap: ruis, bumpMap: ruis, bumpScale: 0.6 }),
+  gepolijstAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gepolijstAlu, metalness: 1, roughness: 0.14,
+    clearcoat: 0.4, clearcoatRoughness: 0.08 }),
+  chroom: new THREE.MeshPhysicalMaterial({ color: KLEUREN.chroom, metalness: 1, roughness: 0.04 }),
+  staal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.staal, metalness: 1, roughness: 0.3 }),
+  donkerStaal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.donkerStaal, metalness: 1, roughness: 0.38 }),
+  zuiger: new THREE.MeshPhysicalMaterial({ color: 0xcfd3d7, metalness: 1, roughness: 0.28 }),
+  rood: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rood, metalness: 0.45, roughness: 0.32,
+    clearcoat: 1, clearcoatRoughness: 0.05 }),
+  header: new THREE.MeshPhysicalMaterial({ color: KLEUREN.header, metalness: 1, roughness: 0.2,
+    iridescence: 0.35, iridescenceIOR: 1.6, iridescenceThicknessRange: [300, 520] }),
+  porselein: new THREE.MeshPhysicalMaterial({ color: KLEUREN.porselein, metalness: 0, roughness: 0.25, clearcoat: 0.6 }),
+  riem: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rubber, map: riemTextuur(), metalness: 0, roughness: 0.82 }),
+  ketting: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: riemTextuur(), metalness: 0.9, roughness: 0.4 }),
+  binnen: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: 0.4, roughness: 0.6 }),
+};
+
+/* =====================================================================
+   GEOMETRIE-HULPFUNCTIES
+   ===================================================================== */
+// Extrusie langs Z met afgeronde randen; de buitenmaat blijft exact gelijk aan de vorm
+function extrudeerZ(vorm, lengte, afronding = 0.04, stappen = 1, curveSegments = 24) {
+  const diepte = Math.max(0.002, lengte - 2 * afronding);
+  const g = new THREE.ExtrudeGeometry(vorm, {
+    depth: diepte, steps: stappen, curveSegments,
+    bevelEnabled: true, bevelThickness: afronding, bevelSize: afronding, bevelOffset: -afronding, bevelSegments: 3,
+  });
+  g.translate(0, 0, -diepte / 2);
+  return g;
+}
+
+function afgerondeRechthoek(x0, y0, x1, y1, r) {
+  const s = new THREE.Shape();
+  s.moveTo(x0 + r, y0);
+  s.lineTo(x1 - r, y0); s.absarc(x1 - r, y0 + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x1, y1 - r); s.absarc(x1 - r, y1 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(x0 + r, y1); s.absarc(x0 + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(x0, y0 + r); s.absarc(x0 + r, y0 + r, r, Math.PI, 1.5 * Math.PI, false);
+  return s;
+}
+
+// Punten van de omhullende van twee cirkels (voor riem, ketting, drijfstang, distributiedeksel)
+function omhullendePunten(ax, ay, ra, bx, by, rb, stapGraden = 3, lijnStappen = 0) {
+  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy);
+  const f0 = Math.atan2(dy, dx);
+  const a = Math.acos(THREE.MathUtils.clamp((ra - rb) / d, -1, 1));
+  const pts = [];
+  const boog = (cx, cy, r, van, tot) => {
+    const n = Math.max(2, Math.ceil(Math.abs(tot - van) / (stapGraden * DEG)));
+    for (let i = 0; i <= n; i++) { const t = van + (tot - van) * i / n; pts.push(V2(cx + r * Math.cos(t), cy + r * Math.sin(t))); }
+  };
+  const lijn = (p, q) => { for (let i = 1; i < lijnStappen; i++) pts.push(p.clone().lerp(q, i / lijnStappen)); };
+  boog(ax, ay, ra, f0 + a, f0 - a + 2 * Math.PI);
+  const eindA = pts[pts.length - 1].clone();
+  const startB = V2(bx + rb * Math.cos(f0 - a), by + rb * Math.sin(f0 - a));
+  lijn(eindA, startB);
+  boog(bx, by, rb, f0 - a, f0 + a);
+  lijn(pts[pts.length - 1].clone(), pts[0].clone());
+  return pts;
+}
+
+// Draaidelen (LatheGeometry) met de as langs Z. Profiel: [straal, hoogte], tegen de klok in doorlopen.
+function draaiZ(profiel, segmenten = 64) {
+  const g = new THREE.LatheGeometry(profiel.map(([r, y]) => V2(r, y)), segmenten);
+  g.rotateX(Math.PI / 2);
+  return g;
+}
+function draaiY(profiel, segmenten = 48) {
+  return new THREE.LatheGeometry(profiel.map(([r, y]) => V2(r, y)), segmenten);
+}
+function cilinderZ(r, lengte, segmenten = 40) {
+  return new THREE.CylinderGeometry(r, r, lengte, segmenten).rotateX(Math.PI / 2);
+}
+
+// Tanden rond een as (Z): kleine afgeronde blokjes op straal r
+function tandkrans(straal, aantal, breedte, hoogte, dikte) {
+  const lijst = [];
+  for (let i = 0; i < aantal; i++) {
+    const b = new THREE.BoxGeometry(dikte, hoogte, breedte);
+    b.translate(0, straal + hoogte / 2, 0);
+    b.rotateZ(i / aantal * Math.PI * 2);
+    lijst.push(b);
+  }
+  return samen(lijst);
+}
+
+// Bouten (zeskant) in een cirkel op een vlak loodrecht op Z
+function boutenKrans(straal, aantal, z, r = 0.045, h = 0.05) {
+  const lijst = [];
+  for (let i = 0; i < aantal; i++) {
+    const a = i / aantal * Math.PI * 2;
+    lijst.push(new THREE.CylinderGeometry(r, r, h, 6).rotateX(Math.PI / 2).translate(Math.cos(a) * straal, Math.sin(a) * straal, z));
+  }
+  return samen(lijst);
+}
+
+// Geometrieën samenvoegen tot één mesh (scheelt draw calls)
+function samen(lijst) {
+  const gs = lijst.map(g => {
+    const n = g.index ? g.toNonIndexed() : g;
+    for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k);
+    n.clearGroups();
+    return n;
+  });
+  return mergeGeometries(gs, false);
+}
+
+// Platte riem: een TubeGeometry langs het riempad, daarna platgedrukt tot een band
+function platteRiem(punten2D, z, breedte, dikte, segmenten = 500) {
+  const curve = new THREE.CatmullRomCurve3(punten2D.map(p => V3(p.x, p.y, z)), true, 'centripetal');
+  const radiaal = 10;
+  const geo = new THREE.TubeGeometry(curve, segmenten, 1, radiaal, true);
+  const pos = geo.attributes.position, c = V3(0, 0, 0), v = V3(0, 0, 0);
+  for (let i = 0; i <= segmenten; i++) {
+    curve.getPointAt((i % segmenten) / segmenten, c);
+    for (let j = 0; j <= radiaal; j++) {
+      const idx = i * (radiaal + 1) + j;
+      v.fromBufferAttribute(pos, idx).sub(c);
+      pos.setXYZ(idx, c.x + v.x * dikte / 2, c.y + v.y * dikte / 2, c.z + v.z * breedte / 2);
+    }
+  }
+  geo.computeVertexNormals();
+  return { geo, lengte: curve.getLength() };
+}
+
+/* =====================================================================
+   ONDERDELEN-STRUCTUUR
+   explodeGroep (schuift bij uit elkaar halen, fase 2)
+     └ bewegingsGroep (draait/schuift door de motorbeweging)
+         └ mesh(es)
+   ===================================================================== */
+const motor = new THREE.Group();     // de hele motor; deze groep trilt
+motor.name = 'motor';
+scene.add(motor);
+const onderdelen = [];
+const huisMeshes = [];                // onderdelen die bij "doorkijk" doorzichtig worden
+
+function maakOnderdeel(id, label) {
+  const explodeGroep = new THREE.Group(); explodeGroep.name = id + '_explode';
+  const bewegingsGroep = new THREE.Group(); bewegingsGroep.name = id + '_beweging';
+  explodeGroep.add(bewegingsGroep);
+  motor.add(explodeGroep);
+  const o = { id, label, explodeGroep, bewegingsGroep, meshes: [] };
+  onderdelen.push(o);
+  return o;
+}
+function voegMesh(o, geo, mat, naam, huis = false) {
+  const m = new THREE.Mesh(geo, mat);
+  m.name = naam; m.castShadow = true; m.receiveShadow = true;
+  m.userData.onderdeel = o.id;
+  if (huis) { m.userData.huis = true; huisMeshes.push(m); }
+  o.bewegingsGroep.add(m); o.meshes.push(m);
+  return m;
+}
+// Plaats een explodeGroep in het assenstelsel van een cilinderbank
+function inBank(o, bank, z) {
+  o.bank = bank;
+  o.explodeGroep.rotation.z = -bank.beta;
+  o.explodeGroep.position.z = z;
+}
+const D = {}; // snelle verwijzing naar bewegende onderdelen
+
+/* =====================================================================
+   ONDERDELEN BOUWEN
+   ===================================================================== */
+
+// --- Motorblok: V-vormig profiel, langs de krukas geëxtrudeerd ---
+function bouwMotorblok() {
+  const o = maakOnderdeel('motorblok', 'Motorblok');
+  const L = BANKEN.links, R = BANKEN.rechts;
+  const p = (bank, x, y) => { const w = bankNaarWereld(bank, x, y); return V2(w.x, w.y); };
+  const vorm = new THREE.Shape([
+    V2(-1.25, -0.05), V2(1.25, -0.05),
+    p(L, 0.80, 1.05), p(L, 0.75, DEK), p(L, -0.75, DEK), V2(0.6, 1.72),
+    V2(-0.6, 1.72), p(R, 0.75, DEK), p(R, -0.75, DEK), p(R, -0.80, 1.05),
+  ]);
+  voegMesh(o, extrudeerZ(vorm, 5.0, 0.06), MAT.gietAlu, 'motorblok', true);
+  // Vorstpluggen en ribben aan de zijkant als detail
+  const details = [];
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    details.push(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 24).rotateZ(Math.PI / 2 - s * 0.62)
+      .translate(s * 1.62, 0.62, 1.12 - i * 1.12));
+  }
+  voegMesh(o, samen(details), MAT.gepolijstAlu, 'motorblok_pluggen', true);
+  return o;
+}
+
+// --- Krukas: hoofdlagers, 4 krukpennen (crossplane) en contragewichten ---
+function bouwKrukas() {
+  const o = maakOnderdeel('krukas', 'Krukas');
+  const rHoofd = 0.28, rPen = 0.24, webDikte = 0.10, webZ = 0.29;
+  // Vorm van een wang met contragewicht; de pen wijst naar +Y
+  const wang = new THREE.Shape();
+  wang.absarc(0, 0, 0.68, 200 * DEG, 340 * DEG, false);
+  wang.absarc(0, KR, 0.36, -20 * DEG, 200 * DEG, false);
+  const delen = [];
+  for (let p = 0; p < 4; p++) {
+    const z = penZ(p), f = penFaseGraden[p] * DEG;
+    // in deze motor: richting (sin a, cos a), a gemeten vanaf +Y naar +X
+    delen.push(cilinderZ(rPen, webZ * 2).translate(KR * Math.sin(f), KR * Math.cos(f), z));
+    for (const s of [-1, 1]) delen.push(extrudeerZ(wang, webDikte, 0.025).rotateZ(-f).translate(0, 0, z + s * webZ));
+  }
+  // Hoofdlagertappen tussen de wangen
+  const tappen = [[penZ(0) + webZ, 2.56]];
+  for (let p = 0; p < 3; p++) tappen.push([penZ(p + 1) + webZ, penZ(p) - webZ]);
+  tappen.push([-2.56, penZ(3) - webZ]);
+  for (const [a, b] of tappen) delen.push(cilinderZ(rHoofd, b - a).translate(0, 0, (a + b) / 2));
+  delen.push(cilinderZ(0.2, 0.8).translate(0, 0, 2.95));                    // neus naar de poelie
+  delen.push(cilinderZ(0.45, 0.08).translate(0, 0, -2.6));                  // flens voor het vliegwiel
+  // Kettingwiel voor de nokkenas-aandrijving (achter het distributiedeksel)
+  delen.push(cilinderZ(0.2, 0.08).translate(0, 0, 2.64));
+  delen.push(tandkrans(0.2, 18, 0.08, 0.04, 0.035).translate(0, 0, 2.64));
+  voegMesh(o, samen(delen), MAT.staal, 'krukas');
+  D.krukas = o;
+}
+
+// --- Vliegwiel achterop de krukas, met starterkrans ---
+function bouwVliegwiel() {
+  const o = maakOnderdeel('vliegwiel', 'Vliegwiel');
+  o.explodeGroep.position.z = -2.74;
+  const schijf = draaiZ([[0.001, -0.08], [1.18, -0.08], [1.18, 0.08], [0.5, 0.08], [0.45, 0.12], [0.001, 0.12]], 96);
+  const krans = tandkrans(1.18, 110, 0.1, 0.06, 0.035);
+  voegMesh(o, samen([schijf, krans]), MAT.staal, 'vliegwiel');
+  const bouten = boutenKrans(0.3, 6, 0.15, 0.05, 0.06);
+  // Gaten (donkere plugjes) zodat je de draaiing goed ziet
+  const gaten = [];
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * Math.PI * 2 + 0.4;
+    gaten.push(new THREE.CylinderGeometry(0.12, 0.12, 0.17, 24).rotateX(Math.PI / 2).translate(Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0));
+  }
+  voegMesh(o, bouten, MAT.chroom, 'vliegwiel_bouten');
+  voegMesh(o, samen(gaten), MAT.donkerStaal, 'vliegwiel_gaten');
+  D.vliegwiel = o;
+}
+
+// --- Zuigers met zuigerveren, en drijfstangen ---
+function bouwZuigersEnStangen() {
+  const rz = MATEN.boring / 2 - 0.01;
+  // Zuigerprofiel rond de pen (y = 0): bodem binnen → rok → zijkant → kroon
+  const zuigerGeo = draaiY([
+    [0.001, 0.19], [0.40, 0.15], [rz - 0.06, -0.24], [rz, -0.24], [rz, MATEN.zuigerKop - 0.035],
+    [rz - 0.035, MATEN.zuigerKop], [0.001, MATEN.zuigerKop],
+  ], 56);
+  const pen = new THREE.CylinderGeometry(0.1, 0.1, 0.86, 24).rotateX(Math.PI / 2);
+  const verenGeo = samen([0.27, 0.21, 0.15].map(y =>
+    new THREE.TorusGeometry(rz + 0.004, 0.013, 8, 64).rotateX(Math.PI / 2).translate(0, y, 0)));
+
+  // Drijfstang: omhullende van kleine en grote ogen, met gaten voor pen en krukpen
+  const stangVorm = new THREE.Shape(omhullendePunten(0, 0, 0.17, 0, -DL, 0.36, 4));
+  stangVorm.holes.push(new THREE.Path().absarc(0, 0, 0.1, 0, Math.PI * 2, true));
+  stangVorm.holes.push(new THREE.Path().absarc(0, -DL, 0.25, 0, Math.PI * 2, true));
+  const stangGeo = extrudeerZ(stangVorm, 0.2, 0.03, 1, 32);
+  // Stangbouten: zeskantkoppen aan de onderkant van het grote oog
+  const stangBouten = samen([-1, 1].map(s =>
+    new THREE.CylinderGeometry(0.05, 0.05, 0.08, 6).translate(s * 0.27, -DL - 0.26, 0)));
+
+  for (const c of cilinders) {
+    const zg = maakOnderdeel(`zuiger_${c.nr}`, `Zuiger ${c.nr}`);
+    inBank(zg, c.bank, c.z);
+    voegMesh(zg, zuigerGeo, MAT.zuiger, `zuiger_${c.nr}`);
+    voegMesh(zg, verenGeo, MAT.donkerStaal, `zuigerveren_${c.nr}`);
+    voegMesh(zg, pen, MAT.staal, `zuigerpen_${c.nr}`);
+    c.zuiger = zg;
+
+    const st = maakOnderdeel(`drijfstang_${c.nr}`, `Drijfstang ${c.nr}`);
+    inBank(st, c.bank, c.z);
+    voegMesh(st, stangGeo, MAT.staal, `drijfstang_${c.nr}`);
+    voegMesh(st, stangBouten, MAT.donkerStaal, `drijfstangbouten_${c.nr}`);
+    c.stang = st;
+  }
+}
+
+// --- Nokkenas midden in de V, met 16 nokken ---
+const NOK_LIFT = MATEN.klepLift / MATEN.tuimelaarVerhouding;
+function nokVorm(duurKrukGraden) {
+  const halveNokDuur = duurKrukGraden / 2 * DEG;   // nokkenas draait half zo snel
+  const pts = [];
+  for (let i = 0; i < 180; i++) {
+    const a = i / 180 * Math.PI * 2;
+    const d = Math.atan2(Math.sin(a), Math.cos(a));             // -π..π, top = 0
+    const t = 0.5 + d / halveNokDuur;
+    const r = MATEN.nokBasis + (t > 0 && t < 1 ? NOK_LIFT * Math.sin(Math.PI * t) ** 2 : 0);
+    pts.push(V2(r * Math.sin(a), r * Math.cos(a)));
+  }
+  return new THREE.Shape(pts);
+}
+function bouwNokkenas() {
+  const o = maakOnderdeel('nokkenas', 'Nokkenas');
+  o.explodeGroep.position.y = MATEN.nokHoogte;
+  const delen = [cilinderZ(0.12, 5.0).translate(0, 0, 0.1)];
+  for (let p = -2; p <= 2; p++) delen.push(cilinderZ(0.22, 0.12).translate(0, 0, p * MATEN.cilAfstand));
+  const vormen = {};
+  for (const c of cilinders) for (const k of Object.values(c.kleppen)) {
+    vormen[k.duur] ??= nokVorm(k.duur);
+    // Nok wijst naar de klepstoter (langs de bankas) op het moment van maximale lift
+    const piek = ontstekingsHoek[c.nr] + k.open + k.duur / 2;
+    const lambda = c.bank.beta - piek / 2 * DEG;
+    delen.push(extrudeerZ(vormen[k.duur], 0.13, 0.015, 1, 8).rotateZ(-lambda).translate(0, 0, k.z));
+  }
+  // Kettingwiel: 2× zo groot als dat op de krukas → halve snelheid
+  delen.push(cilinderZ(0.4, 0.08).translate(0, 0, 2.64));
+  delen.push(tandkrans(0.4, 36, 0.08, 0.04, 0.035).translate(0, 0, 2.64));
+  voegMesh(o, samen(delen), MAT.staal, 'nokkenas');
+  voegMesh(o, boutenKrans(0.18, 3, 2.7, 0.04, 0.05), MAT.chroom, 'nokkenas_bouten');
+  D.nokkenas = o;
+}
+
+// --- Klepmechaniek: 16 klepstoters, stoterstangen, tuimelaars, kleppen en klepveren ---
+const TUIM = {
+  klepArm: 0.27,                                       // draaipunt → klepkant
+  stoterArm: 0.27 / MATEN.tuimelaarVerhouding,         // draaipunt → stoterstangkant
+  hoogte: DEK + 1.08,                                  // hoogte van het draaipunt (bankassenstelsel)
+};
+const STOTER_LENGTE = 0.35;
+
+class Helix extends THREE.Curve {
+  constructor(r, h, w) { super(); this.r = r; this.h = h; this.w = w; }
+  getPoint(t, doel = V3(0, 0, 0)) { const a = t * this.w * Math.PI * 2; return doel.set(this.r * Math.cos(a), t * this.h, this.r * Math.sin(a)); }
+}
+
+function bouwKlepmechaniek() {
+  const klepGeo = {
+    inlaat: draaiY([[0.001, 0], [0.2, 0], [0.2, 0.025], [0.045, 0.16], [0.035, 0.3], [0.035, 0.86], [0.1, 0.86], [0.1, 0.895], [0.03, 0.92], [0.001, 0.92]], 32),
+    uitlaat: draaiY([[0.001, 0], [0.17, 0], [0.17, 0.025], [0.045, 0.15], [0.035, 0.3], [0.035, 0.86], [0.1, 0.86], [0.1, 0.895], [0.03, 0.92], [0.001, 0.92]], 32),
+  };
+  const veerGeo = new THREE.TubeGeometry(new Helix(0.085, MATEN.veerLengte, 7), 160, 0.016, 6, false);
+
+  for (const c of cilinders) {
+    const bank = c.bank, bin = bank.binnen;
+    const nokInBank = wereldNaarBank(bank, 0, MATEN.nokHoogte);   // hart nokkenas in bank-coördinaten
+    const stoterOnder = nokInBank.y + MATEN.nokBasis;
+
+    // Tuimelaar: twee armen rond het draaipunt (klepkant is langer → verhouding 1,5)
+    const armKlep = new THREE.Shape(omhullendePunten(0, 0, 0.075, -bin * TUIM.klepArm, -0.07, 0.045, 8));
+    const armStoter = new THREE.Shape(omhullendePunten(0, 0, 0.075, bin * TUIM.stoterArm, -0.06, 0.05, 8));
+    const tuimGeo = samen([extrudeerZ(armKlep, 0.11, 0.02, 1, 12), extrudeerZ(armStoter, 0.11, 0.02, 1, 12)]);
+    const moerGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.1, 6).translate(0, 0.1, 0);
+    const cupRel = V2(bin * TUIM.stoterArm, -0.07);
+
+    // Stoterstang in rusttoestand, om de lengte te bepalen
+    const boven0 = V2(bin * TUIM.klepArm + cupRel.x, TUIM.hoogte + cupRel.y);
+    const onder0 = V2(nokInBank.x, stoterOnder + STOTER_LENGTE - 0.02);
+    const stangLengte = boven0.distanceTo(onder0);
+    const stoterstangGeo = samen([
+      new THREE.CylinderGeometry(0.028, 0.028, stangLengte, 12).translate(0, stangLengte / 2, 0),
+      new THREE.SphereGeometry(0.042, 12, 8), new THREE.SphereGeometry(0.042, 12, 8).translate(0, stangLengte, 0),
+    ]);
+    const stoterGeo = draaiY([[0.001, 0], [0.085, 0], [0.085, STOTER_LENGTE], [0.05, STOTER_LENGTE + 0.01], [0.001, STOTER_LENGTE + 0.01]], 24);
+
+    for (const k of Object.values(c.kleppen)) {
+      const s = k.soort, tag = `${s}_${c.nr}`;
+      const kl = maakOnderdeel(`klep_${tag}`, `${s === 'inlaat' ? 'Inlaatklep' : 'Uitlaatklep'} cilinder ${c.nr}`);
+      inBank(kl, bank, k.z);
+      voegMesh(kl, klepGeo[s], MAT.staal, `klep_${tag}`).position.y = DEK + 0.06;
+      k.klep = kl;
+
+      const vr = maakOnderdeel(`klepveer_${tag}`, `Klepveer cilinder ${c.nr}`);
+      inBank(vr, bank, k.z);
+      vr.bewegingsGroep.position.y = DEK + MATEN.kopHoogte;
+      voegMesh(vr, veerGeo, MAT.donkerStaal, `klepveer_${tag}`);
+      k.veer = vr;
+
+      const tm = maakOnderdeel(`tuimelaar_${tag}`, `Tuimelaar cilinder ${c.nr}`);
+      inBank(tm, bank, k.z);
+      tm.bewegingsGroep.position.set(bin * TUIM.klepArm, TUIM.hoogte, 0);
+      voegMesh(tm, tuimGeo, MAT.gepolijstAlu, `tuimelaar_${tag}`);
+      voegMesh(tm, moerGeo, MAT.chroom, `tuimelaarmoer_${tag}`);
+      k.tuimelaar = tm;
+      k.draaipunt = V2(bin * TUIM.klepArm, TUIM.hoogte);
+      k.cupRel = cupRel;
+
+      const ss = maakOnderdeel(`stoterstang_${tag}`, `Stoterstang cilinder ${c.nr}`);
+      inBank(ss, bank, k.z);
+      voegMesh(ss, stoterstangGeo, MAT.staal, `stoterstang_${tag}`);
+      k.stoterstang = ss; k.stangLengte = stangLengte;
+
+      const kst = maakOnderdeel(`klepstoter_${tag}`, `Klepstoter cilinder ${c.nr}`);
+      inBank(kst, bank, k.z);
+      voegMesh(kst, stoterGeo, MAT.donkerStaal, `klepstoter_${tag}`).position.set(nokInBank.x, stoterOnder, 0);
+      k.stoter = kst;
+      k.stoterTop = V2(nokInBank.x, stoterOnder + STOTER_LENGTE - 0.02);
+    }
+  }
+}
+
+// --- Cilinderkoppen, bougies en klepdeksels ---
+function bouwKoppen() {
+  for (const bank of [BANKEN.links, BANKEN.rechts]) {
+    const bin = bank.binnen, uit = -bin, kant = bank.id;
+    const lengte = 3 * MATEN.cilAfstand + 1.1;
+
+    const kop = maakOnderdeel(`cilinderkop_${kant}`, `Cilinderkop ${kant}`);
+    inBank(kop, bank, bank.zVerschuif);
+    const kopVorm = afgerondeRechthoek(-0.75, DEK, 0.75, DEK + MATEN.kopHoogte, 0.06);
+    voegMesh(kop, extrudeerZ(kopVorm, lengte, 0.06), MAT.gietAlu, `cilinderkop_${kant}`, true);
+    // Bougies aan de buitenkant, schuin naar beneden
+    const bougies = [], kapjes = [];
+    for (const c of cilinders.filter(c => c.bank === bank)) {
+      const z = c.z - bank.zVerschuif;
+      bougies.push(draaiY([[0.001, 0], [0.05, 0], [0.05, 0.16], [0.035, 0.2], [0.001, 0.2]], 16)
+        .rotateZ(-uit * Math.PI / 2).translate(uit * 0.78, DEK + 0.2, z));
+      kapjes.push(new THREE.CylinderGeometry(0.06, 0.06, 0.06, 6).rotateZ(Math.PI / 2).translate(uit * 0.77, DEK + 0.2, z));
+    }
+    voegMesh(kop, samen(bougies), MAT.porselein, `bougies_${kant}`);
+    voegMesh(kop, samen(kapjes), MAT.staal, `bougiemoeren_${kant}`);
+
+    const dk = maakOnderdeel(`klepdeksel_${kant}`, `Klepdeksel ${kant}`);
+    inBank(dk, bank, bank.zVerschuif);
+    const xm = bin * 0.12;
+    const dekselVorm = afgerondeRechthoek(xm - 0.6, DEK + MATEN.kopHoogte, xm + 0.6, DEK + 1.3, 0.2);
+    voegMesh(dk, extrudeerZ(dekselVorm, lengte - 0.12, 0.08, 1, 32), MAT.rood, `klepdeksel_${kant}`, true);
+    // Gepolijste ribben en een ontluchter bovenop
+    const ribben = [];
+    for (const dx of [-0.36, -0.18, 0, 0.18, 0.36]) {
+      ribben.push(extrudeerZ(afgerondeRechthoek(xm + dx - 0.025, DEK + 1.26, xm + dx + 0.025, DEK + 1.35, 0.02), lengte - 0.9, 0.02));
+    }
+    voegMesh(dk, samen(ribben), MAT.gepolijstAlu, `klepdeksel_${kant}_ribben`, true);
+    const ontluchter = draaiY([[0.001, 0], [0.16, 0], [0.16, 0.12], [0.12, 0.16], [0.001, 0.16]], 32)
+      .translate(xm + bin * 0.0, DEK + 1.3, 1.55 * (bank === BANKEN.links ? -1 : 1));
+    voegMesh(dk, ontluchter, MAT.chroom, `ontluchter_${kant}`);
+  }
+}
+
+// --- Inlaatspruitstuk in de V tussen de koppen ---
+function bouwInlaat() {
+  const o = maakOnderdeel('inlaatspruitstuk', 'Inlaatspruitstuk');
+  const L = BANKEN.links, R = BANKEN.rechts;
+  const p = (bank, x, y) => { const w = bankNaarWereld(bank, x, y); return V2(w.x, w.y); };
+  const vorm = new THREE.Shape([
+    V2(-0.6, 1.76), V2(0.6, 1.76), p(L, -0.70, DEK + 0.04), p(L, -0.70, DEK + 0.58), V2(1.18, 3.26),
+    V2(-1.18, 3.26), p(R, 0.70, DEK + 0.58), p(R, 0.70, DEK + 0.04),
+  ]);
+  voegMesh(o, extrudeerZ(vorm, 4.1, 0.06), MAT.gietAlu, 'inlaatspruitstuk', true);
+  // Adapterplaat waar de blower op staat
+  voegMesh(o, extrudeerZ(afgerondeRechthoek(-1.22, 3.24, 1.22, 3.37, 0.04), 4.1, 0.03), MAT.gepolijstAlu, 'blowerplaat', true);
+}
+
+// --- Roots-blower: huis, 2 rotors met 3 lobben, poelie en luchtinlaat ---
+const HAT = { hoek: 20 * DEG, y: 5.30, z: 0.95, xs: [-0.70, 0, 0.70], rBinnen: 0.30, lengte: 0.55, klepDiepte: 0.30 };
+const BLOWER = { y: 4.06, xRotor: 0.42, rTop: 0.56, rVoet: 0.28, lengte: 3.7, zMidden: 0.12, twist: 60 * DEG };
+function rotorGeo(draairichting) {
+  const mid = (BLOWER.rTop + BLOWER.rVoet) / 2, amp = (BLOWER.rTop - BLOWER.rVoet) / 2;
+  const pts = [];
+  for (let i = 0; i < 240; i++) {
+    const a = i / 240 * Math.PI * 2, r = mid + amp * Math.cos(3 * a);
+    pts.push(V2(r * Math.cos(a), r * Math.sin(a)));
+  }
+  const g = extrudeerZ(new THREE.Shape(pts), BLOWER.lengte, 0.025, 40, 12);
+  // Rotors van een 6-71 zijn gedraaid (spiraal); de twee rotors in tegengestelde richting
+  const pos = g.attributes.position, nor = g.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    const a = draairichting * BLOWER.twist * pos.getZ(i) / BLOWER.lengte, c = Math.cos(a), s = Math.sin(a);
+    const x = pos.getX(i), y = pos.getY(i), nx = nor.getX(i), ny = nor.getY(i);
+    pos.setXY(i, x * c - y * s, x * s + y * c);
+    nor.setXY(i, nx * c - ny * s, nx * s + ny * c);
+  }
+  return samen([g, cilinderZ(0.1, BLOWER.lengte + 0.3)]);
+}
+function bouwBlower() {
+  const huis = maakOnderdeel('blowerhuis', 'Blowerhuis');
+  const y0 = 3.37, y1 = 4.76;
+  voegMesh(huis, extrudeerZ(afgerondeRechthoek(-1.12, y0, 1.12, y1, 0.24), 3.9, 0.07).translate(0, 0, BLOWER.zMidden),
+    MAT.gepolijstAlu, 'blowerhuis', true);
+  const ribben = [];
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
+    const y = y0 + 0.3 + i * 0.2;
+    ribben.push(extrudeerZ(afgerondeRechthoek(-0.04, -0.03, 0.04, 0.03, 0.02), 3.5, 0.02).translate(s * 1.13, y, BLOWER.zMidden));
+  }
+  voegMesh(huis, samen(ribben), MAT.chroom, 'blowerhuis_ribben', true);
+  // Tandwielkast voorop + aandrijfas (snuit) naar de poelie
+  voegMesh(huis, extrudeerZ(afgerondeRechthoek(-1.0, y0 + 0.1, 1.0, y1 - 0.06, 0.2), 0.24, 0.05).translate(0, 0, 2.18),
+    MAT.chroom, 'blower_tandwielkast', true);
+  voegMesh(huis, cilinderZ(0.24, 0.66).translate(0, BLOWER.y, 2.6), MAT.chroom, 'blower_snuit');
+  voegMesh(huis, boutenKrans(0.8, 10, 2.31, 0.04, 0.04).scale(1.12, 0.75, 1).translate(0, BLOWER.y, 0), MAT.staal, 'blower_bouten');
+
+  for (const [i, s] of [[1, -1], [2, 1]]) {
+    const r = maakOnderdeel(`blowerrotor_${i}`, `Blowerrotor ${i}`);
+    r.explodeGroep.position.set(s * BLOWER.xRotor, BLOWER.y, BLOWER.zMidden);
+    voegMesh(r, rotorGeo(s), MAT.gepolijstAlu, `blowerrotor_${i}`);
+    D[`rotor${i}`] = r;
+  }
+
+  // Luchtinlaat bovenop: een gepolijste kap ("hat") met drie ronde monden die naar voren wijzen.
+  // Het zijprofiel (z, y) wordt over de breedte geëxtrudeerd; de voorkant staat haaks op de monden.
+  const hat = maakOnderdeel('luchtinlaat', 'Luchtinlaat');
+  const sn = Math.sin(HAT.hoek), cs = Math.cos(HAT.hoek);
+  const as = V3(0, sn, cs);                                   // richting van de monden
+  const onderZ = HAT.z - ((4.84 - HAT.y) / cs) * sn;
+  const zij = new THREE.Shape();
+  zij.moveTo(-1.25, 4.84); zij.lineTo(onderZ, 4.84);
+  zij.lineTo(HAT.z - 0.52 * sn, HAT.y + 0.52 * cs);
+  zij.quadraticCurveTo(-0.2, HAT.y + 0.62, -1.25, 5.1); zij.lineTo(-1.25, 4.84);
+  voegMesh(hat, extrudeerZ(zij, 2.2, 0.08, 1, 32).rotateY(-Math.PI / 2), MAT.gepolijstAlu, 'luchtinlaat', true);
+  voegMesh(hat, extrudeerZ(afgerondeRechthoek(-1.05, 4.76, 1.05, 4.86, 0.03), 2.6, 0.03).translate(0, 0, -0.05), MAT.gepolijstAlu, 'luchtinlaat_voet');
+  // Drie monden (draaidelen) met een opstaande rand, en een donkere achterwand
+  const ri = HAT.rBinnen, ro = HAT.rBinnen + 0.035, L = HAT.lengte;
+  const mondProfiel = [[ri, 0], [ro, 0], [ro, L], [ro + 0.045, L], [ro + 0.045, L + 0.05], [ri, L + 0.05], [ri, 0]];
+  const monden = [], achter = [];
+  for (const x of HAT.xs) {
+    const basis = V3(x, HAT.y, HAT.z).addScaledVector(as, -0.08);
+    monden.push(draaiY(mondProfiel, 56).rotateX(Math.PI / 2 - HAT.hoek).translate(basis.x, basis.y, basis.z));
+    achter.push(new THREE.CylinderGeometry(ri, ri, 0.01, 40).rotateX(Math.PI / 2 - HAT.hoek).translate(basis.x, basis.y, basis.z));
+  }
+  voegMesh(hat, samen(monden), MAT.chroom, 'luchtinlaat_monden');
+  voegMesh(hat, samen(achter), MAT.binnen, 'luchtinlaat_binnen');
+
+  // Gaskleppen: drie rode vlinderkleppen op één gezamenlijke as (langs X), plus een hefboom aan het eind.
+  // De bewegingsGroep draait om die as; dicht = haaks op de luchtstroom, open = evenwijdig eraan.
+  const gk = maakOnderdeel('gaskleppen', 'Gaskleppen');
+  gk.explodeGroep.position.set(0, HAT.y + HAT.klepDiepte * sn, HAT.z + HAT.klepDiepte * cs);
+  const kantel = Math.PI / 2 - HAT.hoek;
+  const n = V3(0, Math.cos(kantel), Math.sin(kantel));         // normaal van een gesloten klep
+  const schijven = [], schroeven = [];
+  for (const x of HAT.xs) {
+    schijven.push(new THREE.CylinderGeometry(ri - 0.006, ri - 0.006, 0.022, 56).rotateX(kantel).translate(x, 0, 0));
+    for (const dx of [-0.13, 0.13]) {
+      schroeven.push(new THREE.CylinderGeometry(0.026, 0.026, 0.03, 6).rotateX(kantel).translate(x + dx, n.y * 0.022, n.z * 0.022));
+    }
+  }
+  voegMesh(gk, samen(schijven), MAT.rood, 'gaskleppen');
+  const asGeo = new THREE.CylinderGeometry(0.024, 0.024, 2.42, 16).rotateZ(Math.PI / 2);
+  const hefboom = samen([
+    new THREE.BoxGeometry(0.05, 0.38, 0.09).translate(1.2, -0.17, 0),
+    new THREE.SphereGeometry(0.05, 16, 10).translate(1.2, -0.36, 0),
+    new THREE.CylinderGeometry(0.06, 0.06, 0.07, 6).rotateZ(Math.PI / 2).translate(1.2, 0, 0),
+  ]);
+  voegMesh(gk, samen([asGeo, ...schroeven]), MAT.staal, 'gasklepas');
+  voegMesh(gk, hefboom, MAT.chroom, 'gaskleppen_hefboom');
+  D.gaskleppen = gk;
+}
+
+// --- Poelies en blower-aandrijfriem (getand) ---
+const BLOWERPOELIE_STRAAL = KRUKPOELIE_STRAAL / BLOWER_OVERBRENGING;
+const RIEM = { z: 3.05, breedte: 0.24, dikte: 0.06, tand: 0.035 };
+function poelieGeo(r, tanden) {
+  const w = RIEM.breedte + 0.06;
+  const lichaam = draaiZ([[0.001, -w / 2 - 0.05], [r + 0.1, -w / 2 - 0.05], [r + 0.1, -w / 2], [r, -w / 2],
+    [r, w / 2], [r + 0.1, w / 2], [r + 0.1, w / 2 + 0.05], [0.25, w / 2 + 0.05], [0.2, w / 2 + 0.12], [0.001, w / 2 + 0.12]], 72);
+  return samen([lichaam, tandkrans(r, tanden, w, RIEM.tand, 0.04)]);
+}
+function bouwRiemaandrijving() {
+  const omtrekTanden = n => Math.round(2 * Math.PI * n / RIEM_STEEK);
+  const kp = maakOnderdeel('krukaspoelie', 'Krukaspoelie');
+  kp.explodeGroep.position.z = RIEM.z;
+  voegMesh(kp, poelieGeo(KRUKPOELIE_STRAAL, omtrekTanden(KRUKPOELIE_STRAAL)), MAT.gepolijstAlu, 'krukaspoelie');
+  voegMesh(kp, boutenKrans(0.36, 6, RIEM.breedte / 2 + 0.1, 0.05, 0.06), MAT.chroom, 'krukaspoelie_bouten');
+  D.krukaspoelie = kp;
+
+  const bp = maakOnderdeel('blowerpoelie', 'Blowerpoelie');
+  bp.explodeGroep.position.set(0, BLOWER.y, RIEM.z);
+  voegMesh(bp, poelieGeo(BLOWERPOELIE_STRAAL, omtrekTanden(BLOWERPOELIE_STRAAL)), MAT.gepolijstAlu, 'blowerpoelie');
+  voegMesh(bp, boutenKrans(0.24, 5, RIEM.breedte / 2 + 0.1, 0.045, 0.06), MAT.chroom, 'blowerpoelie_bouten');
+  D.blowerpoelie = bp;
+
+  const rm = maakOnderdeel('blowerriem', 'Blower-aandrijfriem');
+  const extra = RIEM.tand + RIEM.dikte / 2;
+  const pad = omhullendePunten(0, 0, KRUKPOELIE_STRAAL + extra, 0, BLOWER.y, BLOWERPOELIE_STRAAL + extra, 2, 24);
+  const { geo, lengte } = platteRiem(pad, RIEM.z, RIEM.breedte, RIEM.dikte);
+  MAT.riem.map.repeat.set(lengte / RIEM_STEEK, 1);
+  voegMesh(rm, geo, MAT.riem, 'blowerriem');
+  D.riem = { onderdeel: rm, lengte, straal: KRUKPOELIE_STRAAL + extra };
+
+  // Distributieketting achter het deksel (zichtbaar met "doorkijk")
+  const kt = maakOnderdeel('distributieketting', 'Distributieketting');
+  const kPad = omhullendePunten(0, 0, 0.26, 0, MATEN.nokHoogte, 0.46, 3, 12);
+  const k = platteRiem(kPad, 2.64, 0.09, 0.04, 300);
+  MAT.ketting.map.repeat.set(k.lengte / 0.06, 1);
+  voegMesh(kt, k.geo, MAT.ketting, 'distributieketting');
+  D.ketting = { lengte: k.lengte, straal: 0.26 };
+}
+
+// --- Distributiedeksel en carterpan ---
+function bouwDeksels() {
+  const dd = maakOnderdeel('distributiedeksel', 'Distributiedeksel');
+  const vorm = new THREE.Shape(omhullendePunten(0, 0, 0.52, 0, MATEN.nokHoogte, 0.66, 4));
+  voegMesh(dd, extrudeerZ(vorm, 0.28, 0.06).translate(0, 0, 2.66), MAT.gepolijstAlu, 'distributiedeksel', true);
+  voegMesh(dd, boutenKrans(0.62, 8, 2.81, 0.035, 0.04).scale(1, 1.6, 1).translate(0, 0.62, 0), MAT.staal, 'distributiedeksel_bouten', true);
+
+  const cp = maakOnderdeel('carterpan', 'Carterpan');
+  const pan = new THREE.Shape([V2(-1.24, -0.05), V2(1.24, -0.05), V2(1.08, -1.22), V2(-1.08, -1.22)]);
+  voegMesh(cp, extrudeerZ(pan, 4.9, 0.12, 1, 8), MAT.gietAlu, 'carterpan', true);
+  voegMesh(cp, extrudeerZ(afgerondeRechthoek(-1.36, -0.12, 1.36, -0.03, 0.03), 5.0, 0.03), MAT.gepolijstAlu, 'carterpan_rand', true);
+  const lamellen = [];
+  for (let i = 0; i < 7; i++) lamellen.push(extrudeerZ(afgerondeRechthoek(-0.03, -1.2, 0.03, -0.55, 0.02), 4.4, 0.02).translate(-0.72 + i * 0.24, 0, 0));
+  voegMesh(cp, samen(lamellen), MAT.gietAlu, 'carterpan_koelribben', true);
+}
+
+// --- Uitlaatspruitstukken (headers): 4 bochten per kant die samenkomen in een verzamelpijp ---
+function bouwHeaders() {
+  for (const bank of [BANKEN.links, BANKEN.rechts]) {
+    const kant = bank.id, sx = Math.sign(bank.beta), uit = -bank.binnen;
+    const o = maakOnderdeel(`uitlaatspruitstuk_${kant}`, `Uitlaatspruitstuk ${kant}`);
+    o.bank = bank;
+    const uitRichting = bankNaarWereld(bank, uit, 0).normalize();
+    const X = sx * 2.95, Yverz = 0.28, zVerz = -3.15;
+    const poorten = cilinders.filter(c => c.bank === bank).map(c => c.kleppen.uitlaat.z).sort((a, b) => b - a);
+    const bundel = [[-sx, -1], [sx, -1], [-sx, 1], [sx, 1]];   // laag→hoog, zodat de bochten niet kruisen
+    const buizen = [], flenzen = [];
+    poorten.forEach((z, k) => {
+      const laan = -0.12 + 0.25 * k;                        // elke bocht heeft een eigen "baan" naar achteren
+      const p0 = bankNaarWereld(bank, uit * 0.70, DEK + 0.30, z);
+      const pts = [p0, p0.clone().addScaledVector(uitRichting, 0.36), V3(X - sx * 0.03, laan + 0.42, z - 0.25), V3(X, laan, z - 0.7)];
+      if (z - 0.7 > -2.2) pts.push(V3(X, laan, -2.45));
+      const [bx, by] = bundel[k];
+      pts.push(V3(X + bx * 0.1, Yverz + by * 0.1, zVerz), V3(X + bx * 0.1, Yverz + by * 0.1, zVerz - 0.3));
+      buizen.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 90, 0.095, 14, false));
+      flenzen.push(new THREE.BoxGeometry(0.06, 0.32, 0.3).translate(uit * 0.77, DEK + 0.30, z).rotateZ(-bank.beta));
+    });
+    buizen.push(new THREE.CylinderGeometry(0.33, 0.23, 0.55, 32, 1).rotateX(Math.PI / 2).translate(X, Yverz, zVerz - 0.3));
+    buizen.push(cilinderZ(0.23, 0.9, 32).translate(X, Yverz, zVerz - 1.0));
+    buizen.push(draaiZ([[0.18, -0.06], [0.27, -0.06], [0.27, 0.06], [0.18, 0.06]], 32).translate(X, Yverz, zVerz - 1.45));
+    voegMesh(o, samen(buizen), MAT.header, `uitlaatspruitstuk_${kant}`);
+    voegMesh(o, samen(flenzen), MAT.staal, `uitlaatflenzen_${kant}`);
+  }
+}
+
+bouwMotorblok();
+bouwKrukas();
+bouwVliegwiel();
+bouwZuigersEnStangen();
+bouwNokkenas();
+bouwKlepmechaniek();
+bouwKoppen();
+bouwInlaat();
+bouwBlower();
+bouwRiemaandrijving();
+bouwDeksels();
+bouwHeaders();
+
+// Basisposities onthouden (nodig voor exploded view in fase 2)
+for (const o of onderdelen) o.explodeGroep.userData.basis = o.explodeGroep.position.clone();
+
+/* =====================================================================
+   BEWEGING — één krukashoek (theta) stuurt alles aan
+   ===================================================================== */
+const tmpA = V2(0, 0), tmpB = V3(0, 0, 0), Y_AS = V3(0, 1, 0);
+function zetMotorstand(theta) {
+  const tDeg = theta / DEG;
+
+  // Krukas, vliegwiel en krukaspoelie draaien met de krukashoek mee
+  D.krukas.bewegingsGroep.rotation.z = -theta;
+  D.vliegwiel.bewegingsGroep.rotation.z = -theta;
+  D.krukaspoelie.bewegingsGroep.rotation.z = -theta;
+  // Nokkenas op halve snelheid
+  D.nokkenas.bewegingsGroep.rotation.z = -theta / 2;
+  // Blower: poelie en rotors op 1,5× krukas, rotors tegengesteld aan elkaar
+  D.blowerpoelie.bewegingsGroep.rotation.z = -theta * BLOWER_OVERBRENGING;
+  D.rotor1.bewegingsGroep.rotation.z = -theta * BLOWER_OVERBRENGING;
+  D.rotor2.bewegingsGroep.rotation.z = +theta * BLOWER_OVERBRENGING;
+  // Riem en ketting: textuur schuift mee met de omtreksnelheid
+  MAT.riem.map.offset.x = (theta * D.riem.straal / D.riem.lengte) * MAT.riem.map.repeat.x;
+  MAT.ketting.map.offset.x = (theta * D.ketting.straal / D.ketting.lengte) * MAT.ketting.map.repeat.x;
+
+  for (const c of cilinders) {
+    // Slider-crank: hoek van de krukpen t.o.v. de cilinderas
+    const gamma = theta + c.penFase - c.bank.beta;
+    const s = KR * Math.sin(gamma), co = KR * Math.cos(gamma);
+    const x = co + Math.sqrt(DL * DL - s * s);           // afstand krukas-hart → zuigerpen
+    c.zuiger.bewegingsGroep.position.y = x;
+    c.stang.bewegingsGroep.position.y = x;
+    c.stang.bewegingsGroep.rotation.z = Math.atan2(s, x - co);
+
+    // Kleppen: positie in de 4-takt-cyclus van deze cilinder (0–720°)
+    const bin = c.bank.binnen;
+    for (const k of Object.values(c.kleppen)) {
+      const t = mod(tDeg - ontstekingsHoek[c.nr] - k.open, 720) / k.duur;
+      const lift = t < 1 ? MATEN.klepLift * Math.sin(Math.PI * t) ** 2 : 0;
+      k.klep.bewegingsGroep.position.y = -lift;
+      k.veer.bewegingsGroep.scale.y = (MATEN.veerLengte - lift) / MATEN.veerLengte;
+      const delta = Math.asin(lift / TUIM.klepArm);
+      k.tuimelaar.bewegingsGroep.rotation.z = bin * delta;
+      const nokLift = lift / MATEN.tuimelaarVerhouding;
+      k.stoter.bewegingsGroep.position.y = nokLift;
+      // Stoterstang tussen klepstoter en tuimelaar
+      const cs = Math.cos(bin * delta), sn = Math.sin(bin * delta);
+      tmpA.set(k.draaipunt.x + k.cupRel.x * cs - k.cupRel.y * sn, k.draaipunt.y + k.cupRel.x * sn + k.cupRel.y * cs);
+      const g = k.stoterstang.bewegingsGroep;
+      g.position.set(k.stoterTop.x, k.stoterTop.y + nokLift, 0);
+      tmpB.set(tmpA.x - g.position.x, tmpA.y - g.position.y, 0);
+      const len = tmpB.length();
+      g.quaternion.setFromUnitVectors(Y_AS, tmpB.normalize());
+      g.scale.y = len / k.stangLengte;
+    }
+  }
+}
+
+/* =====================================================================
+   POST-PROCESSING EN KWALITEIT
+   ===================================================================== */
+let kwaliteit = 'hoog', composer = null, gtao = null, doorkijk = false;
+function bouwComposer() {
+  const hoog = kwaliteit === 'hoog';
+  const pr = hoog ? Math.min(devicePixelRatio, 1.75) : 1;
+  renderer.setPixelRatio(pr);
+  renderer.setSize(innerWidth, innerHeight);
+  composer?.dispose();
+  const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: hoog ? 4 : 2 });
+  composer = new EffectComposer(renderer, rt);
+  composer.setPixelRatio(pr);
+  composer.setSize(innerWidth, innerHeight);
+  composer.addPass(new RenderPass(scene, camera));
+  gtao = null;
+  if (hoog) {
+    gtao = new GTAOPass(scene, camera, innerWidth, innerHeight);
+    gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.5, thickness: 1.2, scale: 1.1, samples: 16 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    gtao.blendIntensity = 1.0;
+    // De vloer (alleen schaduw) en doorzichtige behuizing niet meenemen in de AO,
+    // anders ontstaan er zwarte vlakken waar je door de motor heen naar de vloer kijkt
+    // Ook de achtergrond tijdelijk weg: anders tekent de AO-pass die als een vierkantje midden in de motor.
+    const verberg = gtao.overrideVisibility.bind(gtao), herstel = gtao.restoreVisibility.bind(gtao);
+    let achtergrond = null;
+    gtao.overrideVisibility = () => {
+      verberg();
+      vloer.visible = false;
+      if (doorkijk) for (const m of huisMeshes) m.visible = false;
+      achtergrond = scene.background; scene.background = null;
+    };
+    gtao.restoreVisibility = () => { herstel(); scene.background = achtergrond; };
+    composer.addPass(gtao);
+  }
+  composer.addPass(new OutputPass());
+  const sm = hoog ? 2048 : 1024;
+  keyLight.shadow.mapSize.set(sm, sm);
+  keyLight.shadow.map?.dispose(); keyLight.shadow.map = null;
+  document.getElementById('kwaliteit').textContent = `Kwaliteit: ${kwaliteit}`;
+}
+bouwComposer();
+
+/* =====================================================================
+   MATERIAALWISSEL: doorkijk en oplichten bij hover/selectie
+   Elke mesh heeft een "basismateriaal" (normaal of doorzichtig);
+   bij hover of selectie krijgt hij tijdelijk een oplichtende kopie.
+   ===================================================================== */
+const glasCache = new Map(), oplichtCache = { hover: new Map(), select: new Map() };
+function glasVan(mat) {
+  if (!glasCache.has(mat)) {
+    const g = mat.clone();
+    Object.assign(g, { transparent: true, opacity: 0.16, depthWrite: false });
+    glasCache.set(mat, g);
+  }
+  return glasCache.get(mat);
+}
+function oplichtVan(mat, soort) {
+  const cache = oplichtCache[soort];
+  if (!cache.has(mat)) {
+    const g = mat.clone();
+    g.emissive = new THREE.Color(0xff5a1f);
+    g.emissiveIntensity = soort === 'hover' ? 0.55 : 0.32;
+    cache.set(mat, g);
+  }
+  return cache.get(mat);
+}
+const onderdeelVanId = new Map(onderdelen.map(o => [o.id, o]));
+for (const o of onderdelen) for (const m of o.meshes) { m.userData.origMat = m.material; m.userData.basisMat = m.material; }
+
+let hoverId = null, selectId = null;
+function werkMaterialenBij(o) {
+  if (!o) return;
+  const soort = o.id === hoverId ? 'hover' : o.id === selectId ? 'select' : null;
+  for (const m of o.meshes) m.material = soort ? oplichtVan(m.userData.basisMat, soort) : m.userData.basisMat;
+}
+
+function zetDoorkijk(aan) {
+  doorkijk = aan;
+  for (const m of huisMeshes) { m.userData.basisMat = aan ? glasVan(m.userData.origMat) : m.userData.origMat; m.castShadow = !aan; }
+  for (const o of onderdelen) werkMaterialenBij(o);
+  document.getElementById('doorkijk').classList.toggle('actief', aan);
+}
+
+/* =====================================================================
+   EXPLODED VIEW
+   Elke explodeGroep schuift vanaf zijn basispositie in zijn eigen richting.
+   De bewegingsGroep daarbinnen blijft gewoon draaien.
+   ===================================================================== */
+const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const klem = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+
+for (const o of onderdelen) {
+  const instelling = EXPLODE.onderdelen[o.id.split('_')[0]];
+  if (!instelling) continue;
+  const [soort, afstand, fase] = instelling;
+  let richting;
+  if (soort === 'op') richting = V3(0, 1, 0);
+  else if (soort === 'neer') richting = V3(0, -1, 0);
+  else if (soort === 'voor') richting = V3(0, 0, 1);
+  else if (soort === 'achter') richting = V3(0, 0, -1);
+  else if (soort === 'zij') richting = V3(Math.sign(o.bank.beta), 0, 0);
+  else if (soort === 'bank') richting = V3(Math.sin(o.bank.beta), Math.cos(o.bank.beta), 0);   // langs de cilinderas
+  o.explode = { richting, afstand, start: fase / (EXPLODE.fasen - 1) * (1 - EXPLODE.venster) };
+}
+
+let explodeStand = 0, explodeDoel = 0, explodeSnelheid = 1 / EXPLODE.duur, motorOmhoog = 0;
+function zetExplode(e) {
+  for (const o of onderdelen) {
+    if (!o.explode) continue;
+    const p = easeInOutCubic(klem((e - o.explode.start) / EXPLODE.venster));
+    o.explodeGroep.position.copy(o.explodeGroep.userData.basis).addScaledVector(o.explode.richting, o.explode.afstand * p);
+  }
+  // De motor komt omhoog vóórdat de carterpan zakt, zodat niets door de vloer gaat
+  motorOmhoog = EXPLODE.motorOmhoog * easeInOutCubic(klem(e / 0.5));
+}
+
+/* =====================================================================
+   INFO PER ONDERDEEL
+   ===================================================================== */
+const INFO = {
+  motorblok: 'Het gegoten hart van de motor. Hierin zitten de acht cilinders, en het blok draagt de krukas en de nokkenas.',
+  krukas: 'Zet het op en neer gaan van de zuigers om in draaiing. De crossplane-vorm met pennen op 90° zorgt voor het typische roffelende V8-geluid.',
+  vliegwiel: 'Een zware schijf die de draaiing gelijkmatig houdt tussen de arbeidsslagen door. Via de tandkrans draait de startmotor de motor aan.',
+  zuiger: 'Wordt door de verbranding omlaag gedrukt en geeft die kracht via de drijfstang door aan de krukas. De zuigerveren dichten af tegen de cilinderwand.',
+  drijfstang: 'Verbindt de zuiger met de krukas en maakt van de rechte beweging een draaiende. Elke krukpen draagt twee drijfstangen: één per cilinderbank.',
+  nokkenas: 'Draait op halve krukassnelheid en duwt met zijn 16 nokken de kleppen open, zodat elke cilinder op het juiste moment in- en uitademt.',
+  klepstoter: 'Rijdt op een nok van de nokkenas en maakt van de draaiende nok een duw omhoog richting de stoterstang.',
+  stoterstang: 'Een lange, dunne stang die de beweging van de klepstoter doorgeeft aan de tuimelaar boven in de cilinderkop.',
+  tuimelaar: 'Een wip: de stoterstang duwt de ene kant omhoog, de andere kant duwt de klep open. Door de verhouding 1,5 : 1 opent de klep verder dan de nok heft.',
+  klep_inlaat: 'Gaat open tijdens de inlaatslag, zodat de samengeperste lucht van de blower met brandstof de cilinder in stroomt.',
+  klep_uitlaat: 'Gaat open tijdens de uitlaatslag, zodat de zuiger de verbrande gassen naar de headers kan duwen.',
+  klepveer: 'Trekt de klep weer dicht zodra de nok voorbij is. Je ziet hem samengedrukt worden als de klep opengaat.',
+  cilinderkop: 'Sluit de cilinders aan de bovenkant af. Hierin zitten de kleppen, de in- en uitlaatkanalen en de bougies.',
+  klepdeksel: 'Dekt het klepmechaniek af en houdt de olie binnen. De rode lak en de gepolijste ribben zijn puur voor de show.',
+  inlaatspruitstuk: 'Verdeelt de samengeperste lucht van de blower over alle acht cilinders.',
+  blowerhuis: 'Het huis van de roots-supercharger. De rotors hierin pompen veel meer lucht de motor in dan hij zelf zou aanzuigen, en dus meer vermogen.',
+  blowerrotor: 'Twee in elkaar grijpende rotors met drie lobben, die tegengesteld en 1,5× zo snel als de krukas draaien. Ze schuiven lucht van boven naar beneden.',
+  blowerpoelie: 'Wordt door de riem aangedreven en laat de blower draaien. Hij is kleiner dan de krukaspoelie en draait daardoor 1,5× zo snel.',
+  krukaspoelie: 'Zit voorop de krukas en drijft via de getande riem de blower aan.',
+  blowerriem: 'Een getande riem die niet kan slippen, zodat de blower altijd precies in de pas loopt met de krukas.',
+  luchtinlaat: 'Hier zuigt de blower zijn lucht aan, via drie ronde monden die zoveel mogelijk lucht vangen.',
+  gaskleppen: 'Drie vlinderkleppen op één as, verbonden met het gaspedaal. Hoe verder open, hoe meer lucht de blower krijgt en hoe harder de motor kan.',
+  uitlaatspruitstuk: 'Voert de uitlaatgassen af via vier aparte bochten die samenkomen in één verzamelpijp. Zo hinderen de cilinders elkaar niet.',
+  carterpan: 'Het oliereservoir onder de motor. De oliepomp haalt hier de smeerolie vandaan voor alle draaiende delen.',
+  distributiedeksel: 'Dekt de distributieketting af die de krukas met de nokkenas verbindt.',
+  distributieketting: 'Verbindt de krukas met de nokkenas. Het tandwiel op de nokkenas is twee keer zo groot, dus die draait half zo snel.',
+};
+function infoVan(o) {
+  const delen = o.id.split('_');
+  return INFO[delen[0] + '_' + delen[1]] ?? INFO[delen[0]] ?? '';
+}
+const SLAGEN = ['Arbeidsslag', 'Uitlaatslag', 'Inlaatslag', 'Compressieslag'];
+// Live regel op de infokaart: wat doet dit onderdeel nú?
+function liveRegel(o) {
+  const soort = o.id.split('_')[0], nr = +o.id.split('_').pop();
+  const tpm = Math.round(toeren / 10) * 10, f = n => Math.round(n).toLocaleString('nl-NL');
+  if (['zuiger', 'drijfstang', 'klep', 'klepveer', 'tuimelaar', 'stoterstang', 'klepstoter'].includes(soort) && nr) {
+    const psi = mod(theta / DEG - ontstekingsHoek[nr], 720);
+    let regel = `Cilinder ${nr} · ${SLAGEN[Math.floor(psi / 180)]}`;
+    if (soort !== 'zuiger' && soort !== 'drijfstang') {
+      const k = cilinders[nr - 1].kleppen[o.id.split('_')[1]];
+      const t = mod(theta / DEG - ontstekingsHoek[nr] - k.open, 720) / k.duur;
+      regel += ` · klep ${t < 1 ? Math.round(Math.sin(Math.PI * t) ** 2 * 100) + '% open' : 'dicht'}`;
+    }
+    return regel;
+  }
+  if (['krukas', 'vliegwiel', 'krukaspoelie'].includes(soort)) return `${f(tpm)} tpm`;
+  if (['nokkenas', 'distributieketting'].includes(soort)) return `${f(tpm / 2)} tpm (halve krukassnelheid)`;
+  if (soort.startsWith('blower')) return `Blower: ${f(tpm * BLOWER_OVERBRENGING)} tpm`;
+  if (['gaskleppen', 'luchtinlaat'].includes(soort)) return `Gasklep ${Math.round(gasStand * 100)}% open`;
+  return '';
+}
+
+/* =====================================================================
+   INTERFACE
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const ui = {
+  tpm: $('tpm'), balk: $('tpmBalk'), toeren: $('toeren'), doelTxt: $('doelTxt'),
+  slow: $('slow'), slowTxt: $('slowTxt'), explode: $('explode'), explodeTxt: $('explodeTxt'),
+  startStop: $('startStop'), show: $('show'), fps: $('fps'), melding: $('melding'),
+  gasTxt: $('gasTxt'), gasBalk: $('gasBalk'),
+  kaart: $('infokaart'), kaartNaam: $('kaartNaam'), kaartTekst: $('kaartTekst'), kaartLive: $('kaartLive'),
+  hoverLabel: $('hoverLabel'), showBalk: $('showBalk'), showVoortgang: $('showVoortgang'),
+};
+let gasStand = 0, doelToeren = TOERENTAL.stationair, toeren = 0, draait = true, slowmo = SLOWMO_STANDAARD, theta = 0;
+ui.toeren.max = TOERENTAL.max; ui.toeren.value = doelToeren; ui.slow.value = slowmo;
+
+function zetDoelToeren(v) { doelToeren = v; ui.toeren.value = v; ui.doelTxt.textContent = v; }
+function zetExplodeDoel(v) { explodeDoel = v; ui.explode.value = Math.round(v * 100); ui.explodeTxt.textContent = Math.round(v * 100) + '%'; }
+function zetDraait(aan) { draait = aan; ui.startStop.innerHTML = (draait ? 'Stop' : 'Start') + '<kbd>spatie</kbd>'; }
+
+ui.toeren.addEventListener('input', () => zetDoelToeren(+ui.toeren.value));
+ui.slow.addEventListener('input', () => { slowmo = +ui.slow.value; ui.slowTxt.textContent = '×' + slowmo; });
+ui.explode.addEventListener('input', () => { explodeSnelheid = 1 / EXPLODE.duur; zetExplodeDoel(+ui.explode.value / 100); });
+ui.startStop.addEventListener('click', () => zetDraait(!draait));
+ui.show.addEventListener('click', () => showActief ? stopShow() : startShow());
+$('foto').addEventListener('click', fotoModus);
+$('resetCamera').addEventListener('click', resetCamera);
+$('doorkijk').addEventListener('click', () => zetDoorkijk(!doorkijk));
+$('kwaliteit').addEventListener('click', () => { kwaliteit = kwaliteit === 'hoog' ? 'laag' : 'hoog'; bouwComposer(); });
+$('kaartSluit').addEventListener('click', () => selecteer(null));
+
+function wisselExplode() { explodeSnelheid = 1 / EXPLODE.duur; zetExplodeDoel(explodeDoel > 0.5 ? 0 : 1); }
+
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (fotoActief) {
+    // In de foto-modus staat de motor stil; alleen F en Esc doen iets
+    if (e.code === 'KeyF' || e.code === 'Escape') { e.preventDefault(); sluitFoto(); }
+    if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+    return;
+  }
+  switch (e.code) {
+    case 'Space': e.preventDefault(); zetDraait(!draait); break;
+    case 'KeyE': wisselExplode(); break;
+    case 'KeyS': showActief ? stopShow() : startShow(); break;
+    case 'KeyF': fotoModus(); break;
+    case 'Escape': if (showActief) stopShow(); else selecteer(null); break;
+  }
+  // Knoppen niet focus laten houden, anders "klikt" spatie ze opnieuw
+  if (document.activeElement?.tagName === 'BUTTON') document.activeElement.blur();
+});
+
+let meldingTimer;
+function toonMelding(tekst) {
+  ui.melding.textContent = tekst; ui.melding.classList.add('zichtbaar');
+  clearTimeout(meldingTimer); meldingTimer = setTimeout(() => ui.melding.classList.remove('zichtbaar'), 4000);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; zetBeeldVerschuiving(); camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+  if (fotoActief) fotoCameraBijwerken();
+});
+
+/* =====================================================================
+   AANWIJZEN EN AANKLIKKEN (raycasting)
+   ===================================================================== */
+const raycaster = new THREE.Raycaster();
+const ndc = V2(0, 0);
+const alleMeshes = onderdelen.flatMap(o => o.meshes);
+let muis = null, muisVeranderd = false, neerXY = null;
+
+function raakHit(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  // Bij doorkijk klik je dwars door de doorzichtige behuizing heen
+  const doelen = doorkijk ? alleMeshes.filter(m => !m.userData.huis) : alleMeshes;
+  return raycaster.intersectObjects(doelen, false)[0] ?? null;
+}
+function raak(x, y) {
+  const hit = raakHit(x, y);
+  return hit ? onderdeelVanId.get(hit.object.userData.onderdeel) : null;
+}
+function zetHover(o) {
+  const id = o?.id ?? null;
+  if (id === hoverId) return;
+  const oud = onderdeelVanId.get(hoverId);
+  hoverId = id;
+  werkMaterialenBij(oud); werkMaterialenBij(o);
+  ui.hoverLabel.textContent = o ? o.label : '';
+  ui.hoverLabel.classList.toggle('zichtbaar', !!o);
+  renderer.domElement.style.cursor = o ? 'pointer' : '';
+}
+function selecteer(o) {
+  const oud = onderdeelVanId.get(selectId);
+  selectId = o?.id ?? null;
+  werkMaterialenBij(oud); werkMaterialenBij(o);
+  if (o) {
+    ui.kaartNaam.textContent = o.label;
+    ui.kaartTekst.textContent = infoVan(o);
+    ui.kaartLive.textContent = liveRegel(o);
+  }
+  ui.kaart.classList.toggle('open', !!o);
+}
+
+const canvas = renderer.domElement;
+canvas.addEventListener('pointermove', e => { muis = [e.clientX, e.clientY]; muisVeranderd = true; });
+canvas.addEventListener('pointerleave', () => { muis = null; zetHover(null); });
+canvas.addEventListener('pointerdown', e => { neerXY = [e.clientX, e.clientY]; });
+canvas.addEventListener('pointerup', e => {
+  if (!neerXY || showActief) return;
+  const bewogen = Math.hypot(e.clientX - neerXY[0], e.clientY - neerXY[1]);
+  neerXY = null;
+  if (bewogen > 6) return;                 // dat was slepen (camera draaien), geen klik
+  if (fotoActief) { scherpstellen(e.clientX, e.clientY); return; }
+  selecteer(raak(e.clientX, e.clientY));   // leeg vlak → null → kaart sluit
+});
+
+/* =====================================================================
+   CAMERA: reset en show-modus
+   ===================================================================== */
+const camStart = { positie: V3(...CAMERA_START.positie), doel: V3(...CAMERA_START.doel) };
+let camTween = null;
+function resetCamera() {
+  if (showActief) stopShow();
+  camTween = { t: 0, duur: 1.4, vanPos: camera.position.clone(), vanDoel: controls.target.clone(), naarPos: camStart.positie, naarDoel: camStart.doel };
+}
+
+// Show: spline door de sleutelposities, gelijkmatig verdeeld over de tijd
+const showBaan = new THREE.CatmullRomCurve3(SHOW.camera.map(k => V3(k[0], k[1], k[2])), false, 'catmullrom', 0.5);
+const showDoel = new THREE.CatmullRomCurve3(SHOW.camera.map(k => V3(k[3], k[4], k[5])), false, 'catmullrom', 0.5);
+let showActief = false, showTijd = 0, showVan = null, showToerenIdx = 0, showExplodeIdx = 0;
+const tmpBaan = V3(0, 0, 0), tmpDoel = V3(0, 0, 0), tmpPos = V3(0, 0, 0);
+
+function showCamera(t, uitPos, uitDoel) {
+  const u = klem(t / SHOW.duur);
+  showBaan.getPoint(u, tmpBaan); showDoel.getPoint(u, uitDoel);
+  const az = tmpBaan.x * DEG, el = tmpBaan.y * DEG, d = tmpBaan.z;
+  uitPos.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(d).add(uitDoel);
+}
+function startShow() {
+  showActief = true; showTijd = 0; showToerenIdx = 0; showExplodeIdx = 0;
+  showVan = { pos: camera.position.clone(), doel: controls.target.clone() };
+  camTween = null; selecteer(null); zetHover(null);
+  controls.enabled = false;
+  toeren = 0; zetDraait(true); zetDoelToeren(SHOW.toeren[0][1]);   // motor start opnieuw vanaf stilstand
+  explodeSnelheid = 1 / SHOW.explodeDuur; zetExplodeDoel(0);
+  ui.show.innerHTML = 'Stop show<kbd>S</kbd>'; ui.show.classList.add('actief');
+  document.body.classList.add('show'); ui.showBalk.classList.add('zichtbaar');
+}
+function stopShow() {
+  showActief = false; controls.enabled = true;
+  explodeSnelheid = 1 / EXPLODE.duur;
+  ui.show.innerHTML = 'Show<kbd>S</kbd>'; ui.show.classList.remove('actief');
+  document.body.classList.remove('show'); ui.showBalk.classList.remove('zichtbaar');
+}
+function updateShow(dt) {
+  showTijd += dt;
+  while (showToerenIdx < SHOW.toeren.length && showTijd >= SHOW.toeren[showToerenIdx][0]) zetDoelToeren(SHOW.toeren[showToerenIdx++][1]);
+  while (showExplodeIdx < SHOW.explode.length && showTijd >= SHOW.explode[showExplodeIdx][0]) zetExplodeDoel(SHOW.explode[showExplodeIdx++][1]);
+  showCamera(showTijd, tmpPos, tmpDoel);
+  // De eerste 2 seconden vloeiend overvloeien vanaf waar de camera stond
+  const k = easeInOutCubic(klem(showTijd / 2));
+  camera.position.lerpVectors(showVan.pos, tmpPos, k);
+  controls.target.lerpVectors(showVan.doel, tmpDoel, k);
+  camera.lookAt(controls.target);
+  ui.showVoortgang.style.width = (klem(showTijd / SHOW.duur) * 100).toFixed(1) + '%';
+  if (showTijd >= SHOW.duur) stopShow();
+}
+
+/* =====================================================================
+   FOTO-MODUS (fase 3): path tracing met three-gpu-pathtracer
+   De motor bevriest in de huidige stand. De path tracer telt per frame
+   een sample op; hoe langer hij loopt, hoe minder ruis.
+   Alleen voor de foto: zacht softbox-licht i.p.v. de harde key light, en
+   een echte studiovloer (de schaduwvloer werkt niet in een path tracer).
+   ===================================================================== */
+let fotoActief = false, fotoLaadt = false, PT = null, pt = null, fotoCamera = null;
+let fotoVloer = null, fotoLicht = null, fotoOmgeving = null, fotoCameraVeranderd = false, fotoOpslaanGevraagd = false;
+const fotoUi = { paneel: $('fotoPaneel'), status: $('fotoStatus'), balk: $('fotoBalk'), dof: $('dof'), dofTxt: $('dofTxt'),
+  belichting: $('belichting'), belichtingTxt: $('belichtingTxt') };
+const volgendFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+function maakFotoScene() {
+  // Studiovloer die naar de randen toe doorzichtig wordt, zodat hij overloopt in de achtergrond
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, '#fff'); grad.addColorStop(0.35, '#fff'); grad.addColorStop(1, '#000');
+  g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+  const alpha = new THREE.CanvasTexture(c);
+  fotoVloer = new THREE.Mesh(new THREE.PlaneGeometry(56, 56),
+    new THREE.MeshPhysicalMaterial({ color: FOTO.vloerKleur, roughness: 0.55, metalness: 0, alphaMap: alpha, transparent: true }));
+  fotoVloer.rotation.x = -Math.PI / 2; fotoVloer.position.y = VLOER_Y; fotoVloer.visible = false; fotoVloer.name = 'fotoVloer';
+  scene.add(fotoVloer);
+
+  // Softbox: spotlicht met een grote straal geeft zachte schaduwen in de path tracer
+  const sb = FOTO.softbox;
+  fotoLicht = new THREE.SpotLight(0xfff1e0, sb.intensiteit, 0, 38 * DEG, 1, 2);
+  fotoLicht.position.set(...sb.positie); fotoLicht.target.position.copy(keyLight.target.position);
+  fotoLicht.radius = sb.straal; fotoLicht.visible = false;
+  scene.add(fotoLicht, fotoLicht.target);
+
+  // Omgevingslicht: de path tracer wil een equirect-map, geen PMREM. We zetten de PMREM van de studio om,
+  // licht vervaagd: de kleine, felle lichtpanelen geven anders witte stipjes ("vuurvliegjes") op ruw metaal.
+  fotoOmgeving = pmremNaarEquirect(scene.environment, FOTO.omgevingVervaging);
+
+  fotoCamera = new PT.PhysicalCamera();
+  fotoCamera.apertureBlades = FOTO.lamellen;
+
+  pt = new PT.WebGLPathTracer(renderer);
+  pt.bounces = FOTO.bounces;
+  pt.transmissiveBounces = 4;
+  pt.filterGlossyFactor = 0.5;     // minder "vuurvliegjes" op chroom
+  pt.dynamicLowRes = true;         // tijdens het draaien een grove path-traced preview
+  pt.lowResScale = 0.3;
+  pt.minSamples = 1;
+  pt.renderDelay = 0;
+  pt.fadeDuration = 250;
+  pt.tiles.set(2, 2);              // een sample in 4 stukjes, zodat de interface soepel blijft
+  // Tijdens het compileren van de shaders toont de path tracer het gewone beeld
+  pt.rasterizeSceneCallback = () => composer.render(0);
+}
+
+function pmremNaarEquirect(pmrem, ruwheid, w = 1024, h = 512) {
+  const hoogte = pmrem.image.height, maxMip = Math.log2(hoogte) - 2;
+  const mat = new THREE.ShaderMaterial({
+    defines: { ENVMAP_TYPE_CUBE_UV: '', CUBEUV_MAX_MIP: `${maxMip}.0`,
+      CUBEUV_TEXEL_WIDTH: 1 / (3 * Math.max(2 ** maxMip, 7 * 16)), CUBEUV_TEXEL_HEIGHT: 1 / hoogte },
+    uniforms: { envMap: { value: pmrem }, ruwheid: { value: ruwheid } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `#include <common>
+      #include <cube_uv_reflection_fragment>
+      uniform sampler2D envMap; uniform float ruwheid; varying vec2 vUv;
+      void main() {
+        // zelfde richting-conventie als de path tracer (equirectUvToDirection)
+        float theta = (vUv.x - 0.5) * 2.0 * PI, phi = (1.0 - vUv.y) * PI;
+        vec3 r = vec3(sin(phi) * cos(theta), cos(phi), sin(phi) * sin(theta));
+        gl_FragColor = vec4(textureCubeUV(envMap, r, ruwheid).rgb, 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType });
+  const vorige = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt); renderer.render(quad, new THREE.Camera()); renderer.setRenderTarget(vorige);
+  const data = new Float32Array(w * h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, w, h, data);
+  rt.dispose(); mat.dispose(); quad.geometry.dispose();
+  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.wrapS = THREE.RepeatWrapping; tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function fotoCameraBijwerken() {
+  fotoCamera.position.copy(camera.position); fotoCamera.quaternion.copy(camera.quaternion);
+  fotoCamera.fov = camera.fov; fotoCamera.aspect = camera.aspect; fotoCamera.near = camera.near; fotoCamera.far = camera.far;
+  fotoCamera.view = camera.view ? { ...camera.view } : null;
+  fotoCamera.updateProjectionMatrix(); fotoCamera.updateMatrixWorld();
+  pt.updateCamera();
+}
+function zetOnscherpte() {
+  const v = +fotoUi.dof.value / 100;
+  fotoCamera.bokehSize = v === 0 ? 0 : FOTO.maxOnscherpte * v ** 1.6 + 1e-6;
+  fotoUi.dofTxt.textContent = v === 0 ? 'uit' : Math.round(v * 100) + '%';
+}
+function zetBelichting() {
+  const v = +fotoUi.belichting.value / 100;
+  renderer.toneMappingExposure = 2 ** v;          // ±1 stop; vraagt geen nieuwe render
+  fotoUi.belichtingTxt.textContent = (v > 0 ? '+' : '') + v.toFixed(2).replace('.', ',') + ' stop';
+  if (v === 0) fotoUi.belichtingTxt.textContent = '0';
+}
+fotoUi.dof.addEventListener('input', () => { if (!pt) return; zetOnscherpte(); pt.updateCamera(); });
+fotoUi.belichting.addEventListener('input', zetBelichting);
+$('fotoTerug').addEventListener('click', () => sluitFoto());
+$('fotoOpslaan').addEventListener('click', () => { if (pt && !pt.isCompiling) fotoOpslaanGevraagd = true; });
+controls.addEventListener('change', () => { if (fotoActief) fotoCameraVeranderd = true; });
+
+function fotoModus() { fotoActief ? sluitFoto() : openFoto(); }
+
+async function openFoto() {
+  if (fotoLaadt) return;
+  fotoLaadt = true;
+  if (showActief) stopShow();
+  camTween = null; selecteer(null); zetHover(null);
+  fotoActief = true;
+  document.body.classList.add('foto'); fotoUi.paneel.classList.remove('klaar');
+  fotoUi.status.textContent = 'Path tracer laden…'; fotoUi.balk.style.width = '0%';
+  try {
+    PT ??= await import('three-gpu-pathtracer');
+  } catch (err) {
+    console.error(err);
+    fotoLaadt = false; sluitFoto();
+    toonMelding('De path tracer kon niet geladen worden. Controleer de internetverbinding.');
+    return;
+  }
+  if (!fotoActief) { fotoLaadt = false; return; }          // al weer gesloten tijdens het laden
+  fotoUi.status.textContent = 'Scène voorbereiden…';
+  await volgendFrame();
+  if (!pt) maakFotoScene();
+
+  // Hogere resolutie; de composer (gewone weergave) volgt mee voor het overgangsbeeld
+  renderer.setPixelRatio(FOTO.pixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(innerWidth, innerHeight);
+
+  // Studio omzetten naar fotostudio
+  zetFotoMaterialen(true);
+  vloer.visible = false; fotoVloer.visible = true;
+  keyLight.visible = false; fotoLicht.visible = true;
+  fotoCameraBijwerken();
+  fotoCamera.focusDistance = camera.position.distanceTo(controls.target);
+  zetOnscherpte(); zetBelichting();
+
+  // De achtergrond laat de path tracer doorzichtig (hij staat als CSS achter het canvas);
+  // de omgeving krijgt hij als equirect-map. Daarna gaat alles terug voor het gewone overgangsbeeld.
+  const achtergrond = scene.background, omgeving = scene.environment;
+  scene.background = null; scene.environment = fotoOmgeving;
+  const t0 = performance.now();
+  try {
+    pt.setScene(scene, fotoCamera);
+  } finally {
+    scene.background = achtergrond; scene.environment = omgeving;
+  }
+  console.info(`[foto] BVH gebouwd in ${Math.round(performance.now() - t0)} ms`);
+  fotoCameraVeranderd = false;
+  fotoLaadt = false;
+}
+
+function sluitFoto() {
+  if (!fotoActief) return;
+  fotoActief = false; fotoOpslaanGevraagd = false;
+  document.body.classList.remove('foto');
+  if (pt) {
+    zetFotoMaterialen(false);
+    vloer.visible = true; fotoVloer.visible = false;
+    keyLight.visible = true; fotoLicht.visible = false;
+  }
+  renderer.toneMappingExposure = 1;
+  bouwComposer();        // zet ook de gewone pixelratio terug
+  klok.getDelta();       // de tijd in de foto-modus niet als één grote stap meetellen
+}
+
+// Clearcoat (blanke laklaag) geeft in deze versie van de path tracer vaste witte puntjes.
+// In de foto-modus gaat de laklaag er daarom tijdelijk af; daarna komt hij terug.
+const fotoMatBackup = new Map();
+function zetFotoMaterialen(aan) {
+  if (aan) {
+    scene.traverse(o => {
+      if (!o.isMesh || !(o.material.clearcoat > 0) || fotoMatBackup.has(o.material)) return;
+      const m = o.material;
+      fotoMatBackup.set(m, { clearcoat: m.clearcoat });
+      m.clearcoat = 0;
+    });
+  } else {
+    for (const [m, w] of fotoMatBackup) Object.assign(m, w);
+    fotoMatBackup.clear();
+  }
+}
+
+function scherpstellen(x, y) {
+  if (!pt) return;
+  const hit = raakHit(x, y);
+  if (!hit) return;
+  fotoCamera.focusDistance = hit.distance;
+  if (+fotoUi.dof.value === 0) { fotoUi.dof.value = 35; zetOnscherpte(); }
+  pt.updateCamera();
+  toonMelding(`Scherpgesteld op: ${onderdeelVanId.get(hit.object.userData.onderdeel).label}`);
+}
+
+const fotoTempo = { start: 0, n: 0 };
+function fotoFrame() {
+  controls.update();
+  if (!pt || fotoLaadt) { composer.render(0); return; }
+  if (fotoCameraVeranderd) { fotoCameraVeranderd = false; fotoCameraBijwerken(); }
+  pt.pausePathTracing = pt.samples >= FOTO.doelSamples;
+  pt.renderSample();
+  if (fotoOpslaanGevraagd) { fotoOpslaanGevraagd = false; slaFotoOp(); }   // direct na het tekenen, anders is het canvas leeg
+
+  const n = Math.floor(pt.samples), klaar = n >= FOTO.doelSamples;
+  // Resterende tijd schatten vanaf het moment dat de huidige render begon
+  const nu = performance.now();
+  if (n < fotoTempo.n || fotoTempo.start === 0 || pt.isCompiling) fotoTempo.start = nu;
+  fotoTempo.n = n;
+  const perSample = n > 4 ? (nu - fotoTempo.start) / n : 0;
+  const rest = perSample ? Math.ceil((FOTO.doelSamples - n) * perSample / 1000) : 0;
+  const restTxt = rest > 90 ? ` · nog ±${Math.round(rest / 60)} min` : rest > 0 ? ` · nog ±${rest} s` : '';
+  fotoUi.status.textContent = pt.isCompiling ? 'Shaders compileren…' : klaar ? `Klaar · ${n} samples` : `${n} / ${FOTO.doelSamples} samples${restTxt}`;
+  fotoUi.balk.style.width = (pt.isCompiling ? 0 : Math.min(1, n / FOTO.doelSamples) * 100).toFixed(1) + '%';
+  fotoUi.paneel.classList.toggle('klaar', klaar);
+}
+
+function slaFotoOp() {
+  const bron = renderer.domElement;
+  const c = document.createElement('canvas'); c.width = bron.width; c.height = bron.height;
+  const g = c.getContext('2d');
+  g.drawImage(scene.background.image, 0, 0, c.width, c.height);   // achtergrond, zoals op het scherm
+  g.drawImage(bron, 0, 0);
+  c.toBlob(blob => {
+    const a = document.createElement('a');
+    const d = new Date(), tw = v => String(v).padStart(2, '0');
+    const tijd = `${d.getFullYear()}-${tw(d.getMonth() + 1)}-${tw(d.getDate())}-${tw(d.getHours())}${tw(d.getMinutes())}${tw(d.getSeconds())}`;
+    a.href = URL.createObjectURL(blob); a.download = `v8-motor-foto-${tijd}.png`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toonMelding(`Foto opgeslagen (${c.width} × ${c.height} px).`);
+  }, 'image/png');
+}
+
+/* =====================================================================
+   HOOFDLUS
+   ===================================================================== */
+const klok = new THREE.Clock();
+let echteFase = 0, fpsTeller = 0, fpsTijd = 0, fpsMeting = [], autoGecheckt = false, looptijd = 0, liveTimer = 0;
+
+function lus() {
+  if (fotoActief) { fotoFrame(); requestAnimationFrame(lus); return; }
+  const echteDt = klok.getDelta();
+  const dt = Math.min(echteDt, 0.05);
+  looptijd += dt;
+
+  // Toerental volgt de schuif met wat traagheid (optoeren / aftoeren)
+  const doel = draait ? doelToeren : 0;
+  const k = doel > toeren ? OPTOEREN_SNELHEID : AFTOEREN_SNELHEID;
+  toeren += (doel - toeren) * (1 - Math.exp(-k * dt));
+  if (!draait && toeren < 5) toeren = 0;
+
+  // Gaskleppen: eerst gaat het gas open, daarna volgt het toerental (zoals in het echt)
+  let gasDoel = draait ? GASKLEP.stationair + GASKLEP.constant * (doel / TOERENTAL.max) : 0;
+  if (draait && doel - toeren > GASKLEP.optoerMarge) gasDoel = 1;          // optoeren: vol gas
+  else if (toeren - doel > GASKLEP.optoerMarge) gasDoel = draait ? 0.02 : 0; // aftoeren: gas dicht
+  gasStand += (gasDoel - gasStand) * (1 - Math.exp(-GASKLEP.reactie * dt));
+  D.gaskleppen.bewegingsGroep.rotation.x = -gasStand * GASKLEP.maxHoek * DEG;
+  ui.gasTxt.textContent = Math.round(gasStand * 100) + '%';
+  ui.gasBalk.style.width = (gasStand * 100).toFixed(1) + '%';
+
+  // De animatie loopt vertraagd: echte hoeksnelheid gedeeld door de slow-motion-factor
+  theta += (toeren / 60) * Math.PI * 2 / slowmo * dt;
+  echteFase += (toeren / 60) * Math.PI * 2 * dt;
+  zetMotorstand(theta);
+
+  // Uit elkaar: met constante snelheid naar het doel; de fasering zit in zetExplode
+  if (explodeStand !== explodeDoel) {
+    const stap = explodeSnelheid * dt;
+    explodeStand = Math.abs(explodeDoel - explodeStand) <= stap ? explodeDoel : explodeStand + Math.sign(explodeDoel - explodeStand) * stap;
+    zetExplode(explodeStand);
+  }
+
+  // Lichte trilling, het sterkst rond stationair
+  const a = TRILLING * klem(toeren / TOERENTAL.stationair)
+    * (1 - 0.75 * klem((toeren - TOERENTAL.stationair) / 3000));
+  motor.rotation.z = a * (0.6 * Math.sin(theta * 0.5) + 0.25 * Math.sin(echteFase * 0.5));
+  motor.rotation.x = a * 0.35 * Math.sin(theta * 0.5 + 1.1);
+  motor.position.y = motorOmhoog + a * 0.8 * Math.sin(echteFase);
+
+  // Camera: show, reset-animatie of gewoon de muis
+  if (showActief) updateShow(dt);
+  else if (camTween) {
+    camTween.t += dt;
+    const p = easeInOutCubic(klem(camTween.t / camTween.duur));
+    camera.position.lerpVectors(camTween.vanPos, camTween.naarPos, p);
+    controls.target.lerpVectors(camTween.vanDoel, camTween.naarDoel, p);
+    if (p >= 1) camTween = null;
+    controls.update();
+  } else controls.update();
+
+  // Aanwijzen: hooguit één raycast per frame
+  if (muis && muisVeranderd && !showActief) {
+    muisVeranderd = false;
+    zetHover(raak(muis[0], muis[1]));
+    ui.hoverLabel.style.left = (muis[0] + 18) + 'px';
+    ui.hoverLabel.style.top = (muis[1] + 14) + 'px';
+  }
+
+  // Interface bijwerken
+  ui.tpm.textContent = (Math.round(toeren / 10) * 10).toLocaleString('nl-NL');
+  ui.tpm.classList.toggle('rood', toeren > 6000);
+  ui.balk.style.width = (toeren / TOERENTAL.max * 100).toFixed(1) + '%';
+  liveTimer += dt;
+  if (selectId && liveTimer > 0.1) { liveTimer = 0; ui.kaartLive.textContent = liveRegel(onderdeelVanId.get(selectId)); }
+
+  renderer.info.reset();
+  composer.render(dt);
+
+  // FPS meten; bij te lage framerate op "hoog" automatisch naar "laag"
+  fpsTeller++; fpsTijd += echteDt;   // ongeklemde tijd, anders lijkt een trage laptop sneller dan hij is
+  if (fpsTijd >= 0.5) {
+    const fps = fpsTeller / fpsTijd;
+    ui.fps.textContent = `${fps.toFixed(0)} fps · ${renderer.info.render.calls} draw calls`;
+    if (!autoGecheckt && looptijd > 1.5) {
+      fpsMeting.push(fps);
+      if (fpsMeting.length >= 6) {
+        autoGecheckt = true;
+        const gem = fpsMeting.reduce((s, v) => s + v, 0) / fpsMeting.length;
+        if (gem < 28 && kwaliteit === 'hoog') { kwaliteit = 'laag'; bouwComposer(); toonMelding('Kwaliteit automatisch op "laag" gezet voor een vloeiend beeld.'); }
+      }
+    }
+    fpsTeller = 0; fpsTijd = 0;
+  }
+  requestAnimationFrame(lus);
+}
+
+zetMotorstand(0);
+zetExplode(0);
+$('laden').classList.add('weg');
+// Handig voor debuggen in de console
+window.__motor = { scene, camera, controls, onderdelen, cilinders, zetMotorstand, zetExplodeDoel, startShow,
+  get gtao() { return gtao; }, keyLight, raak, fotoModus, FOTO, get pt() { return pt; }, get fotoCamera() { return fotoCamera; },
+  naarShowTijd: t => { showTijd = t; }, zetExplodeDirect: e => { explodeStand = explodeDoel = e; zetExplode(e); } };
+requestAnimationFrame(lus);
+</script>
+</body>
+</html>
