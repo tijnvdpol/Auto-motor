@@ -235,7 +235,8 @@ const EXPLODE = {
   motorOmhoog: 1.5,     // hele motor gaat omhoog zodat de carterpan niet door de vloer zakt
   fasen: 5,
   onderdelen: {
-    luchtinlaat:       ['op', 4.2, 0],  gaskleppen:     ['op', 4.2, 0],
+    luchtinlaat:       ['op', 5.0, 0],  gaskleppen:     ['op', 5.0, 0],
+    carburateur:       ['op', 3.8, 0],  brandstofleiding: ['op', 3.8, 0],
     uitlaatspruitstuk: ['zij', 1.6, 0], blowerriem:     ['voor', 2.0, 0],
     blowerhuis:        ['op', 3.0, 1],  klepdeksel:     ['bank', 2.6, 1],
     carterpan:         ['neer', 1.8, 1], krukaspoelie:  ['voor', 1.2, 1], blowerpoelie: ['voor', 1.2, 1],
@@ -254,8 +255,8 @@ const SHOW = {
   duur: 45,
   camera: [
     [40, 15, 18.5, 0, 1.9, -0.2], [62, 13, 17, 0, 1.9, -0.2], [88, 12, 16.5, 0, 2.0, -0.2], [115, 15, 18, 0, 2.4, -0.2],
-    [150, 20, 23, 0, 3.8, -0.3], [200, 21, 26, 0, 5.0, -0.3], [260, 20, 26, 0, 5.0, -0.3], [320, 20, 16, 0, 6.0, 0],
-    [365, 18, 9.5, 0, 6.8, 0.3], [380, 16, 9.0, 0.2, 6.6, 0.3], [385, -10, 7.5, 1.8, 3.4, 0.2], [400, -12, 7.0, 1.8, 3.3, 0],
+    [150, 20, 25, 0, 4.9, -0.3], [200, 20, 30, 0, 6.3, -0.3], [260, 19, 30, 0, 6.3, -0.3], [320, 20, 18, 0, 7.0, 0],
+    [365, 18, 10, 0, 7.3, 0.3], [380, 16, 9.5, 0.2, 7.1, 0.3], [385, -10, 7.5, 1.8, 3.4, 0.2], [400, -12, 7.0, 1.8, 3.3, 0],
     [425, 14, 17, 0, 3.0, -0.2], [410, 15, 19, 0, 2.0, -0.2], [400, 15, 18.5, 0, 1.9, -0.2], [400, 15, 18.5, 0, 1.9, -0.2],
   ],
   toeren: [[0, 800], [5, 5200], [8.5, 2200], [17, 4500], [19.5, 2500], [37, 800]],   // [seconde, toerental]
@@ -263,7 +264,7 @@ const SHOW = {
   explodeDuur: 5,       // in de show gaat het uit elkaar halen rustiger
 };            // amplitude van de trilling op stationair (radialen)
 const VLOER_Y = -1.75;
-const CAMERA_START = { positie: [11.5, 6.6, 13.5], doel: [0, 1.9, -0.2] };
+const CAMERA_START = { positie: [12.2, 7.3, 14.4], doel: [0, 2.3, -0.2] };   // ruimer: de hat staat hoger op de carburateurs
 const BEELD_VERSCHUIVING = 170;  // px: motor iets naar rechts, weg van het paneel
 
 // Foto-modus (path tracing)
@@ -386,12 +387,12 @@ document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
-camera.position.set(11.5, 6.6, 13.5);
+camera.position.set(...CAMERA_START.positie);
 function zetBeeldVerschuiving() { camera.setViewOffset(innerWidth, innerHeight, -BEELD_VERSCHUIVING, 0, innerWidth, innerHeight); }
 zetBeeldVerschuiving();
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.9, -0.2);
+controls.target.set(...CAMERA_START.doel);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.minDistance = 5;
@@ -576,6 +577,22 @@ function riemTextuur() {
   return t;
 }
 
+// Gevlochten RVS-mantel van de brandstofleidingen: twee lagen schuine strengen
+function vlechtTextuur() {
+  const n = 64, c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3a3c40'; g.fillRect(0, 0, n, n);
+  for (const richting of [1, -1]) for (let i = -n; i < 2 * n; i += 8) {
+    g.strokeStyle = richting > 0 ? '#c9cbce' : '#a9abaf'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + richting * n, n); g.stroke();
+    g.strokeStyle = '#efefef'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(i + 1, 0); g.lineTo(i + 1 + richting * n, n); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
 const MAT = {
   // Gegoten: dof, met vlekken en korrel
   gietAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gietAlu, metalness: 1, roughness: 1,
@@ -604,6 +621,9 @@ const MAT = {
     normalMap: normaalKopie('korrel', 12, 1), normalScale: V2(0.35, 0.35) }),
   ketting: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: riemTextuur(), metalness: 0.9, roughness: 0.4 }),
   binnen: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: 0.4, roughness: 0.6 }),
+  gevlochten: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: vlechtTextuur(), metalness: 1, roughness: 0.38 }),
+  // Geanodiseerd aluminium (AN-fittingen): gekleurd metaal, satijnglans
+  anodized: new THREE.MeshPhysicalMaterial({ color: 0xc4161c, metalness: 0.85, roughness: 0.3, roughnessMap: tex.vegen }),
 };
 MAT.blok = { zwart: MAT.zwartLak, rood: MAT.rood, alu: MAT.gietAlu }[BLOKAFWERKING] ?? MAT.gietAlu;
 laadNormalMaps();
@@ -1036,9 +1056,14 @@ function bouwInlaat() {
   voegMesh(o, extrudeerZ(afgerondeRechthoek(-1.22, 3.24, 1.22, 3.37, 0.04), 4.1, 0.03), MAT.gepolijstAlu, 'blowerplaat', true);
 }
 
-// --- Roots-blower: huis, 2 rotors met 3 lobben, poelie en luchtinlaat ---
-const HAT = { hoek: 20 * DEG, y: 5.30, z: 0.95, xs: [-0.70, 0, 0.70], rBinnen: 0.30, lengte: 0.55, klepDiepte: 0.30 };
-const BLOWER = { y: 4.06, xRotor: 0.42, rTop: 0.56, rVoet: 0.28, lengte: 3.7, zMidden: 0.12, twist: 60 * DEG };
+// --- Roots-blower: geribd huis, 2 rotors met 3 lobben; daarop twee carburateurs en de luchtinlaat ("hat") ---
+const BLOWER = { y: 4.06, xRotor: 0.42, rTop: 0.56, rVoet: 0.28, lengte: 3.7, zMidden: 0.12, twist: 60 * DEG,
+  y0: 3.37, y1: 4.76, halfBreed: 1.06, ribben: 8, ribStraal: 0.045, ribUit: 0.03, kern: 3.5 };
+// Twee vierkeel-carburateurs achter elkaar op een adapterplaat bovenop de blower
+const CARB = { basis: BLOWER.y1 + 0.08, hoogte: 0.56, zs: [0.80, -0.88], bakZ: 0.52 };
+// De hat staat op de carburateurs: alles 0,64 hoger dan zonder
+const HAT = { hoek: 20 * DEG, basis: CARB.basis + CARB.hoogte + 0.08, y: 5.94, z: 1.2, achter: -1.48, halfBreed: 1.12,
+  xs: [-0.70, 0, 0.70], rBinnen: 0.30, lengte: 0.55, klepDiepte: 0.30 };
 function rotorGeo(draairichting) {
   const mid = (BLOWER.rTop + BLOWER.rVoet) / 2, amp = (BLOWER.rTop - BLOWER.rVoet) / 2;
   const pts = [];
@@ -1057,22 +1082,56 @@ function rotorGeo(draairichting) {
   }
   return samen([g, cilinderZ(0.1, BLOWER.lengte + 0.3)]);
 }
+
+// Dwarsprofiel van het blowerhuis: afgeronde rechthoek met diepe, ronde ribben over beide zijkanten
+function blowerProfiel() {
+  const { y0, y1, halfBreed: w, ribben: n, ribStraal: rr, ribUit } = BLOWER, r = 0.2;
+  const yA = y0 + 0.24, yB = y1 - 0.24, stap = (yB - yA) / n;
+  const s = new THREE.Shape();
+  s.moveTo(-w + r, y0); s.lineTo(w - r, y0); s.absarc(w - r, y0 + r, r, -Math.PI / 2, 0, false);
+  for (let i = 0; i < n; i++) s.absarc(w + ribUit, yA + (i + 0.5) * stap, rr, -Math.PI / 2, Math.PI / 2, false);
+  s.lineTo(w, y1 - r); s.absarc(w - r, y1 - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-w + r, y1); s.absarc(-w + r, y1 - r, r, Math.PI / 2, Math.PI, false);
+  for (let i = n - 1; i >= 0; i--) s.absarc(-w - ribUit, yA + (i + 0.5) * stap, rr, Math.PI / 2, 1.5 * Math.PI, false);
+  s.lineTo(-w, y0 + r); s.absarc(-w + r, y0 + r, r, Math.PI, 1.5 * Math.PI, false);
+  return s;
+}
+// Zeskantbouten langs de rand van een afgeronde rechthoek (plaat loodrecht op Z)
+function boutenRand(x0, y0, x1, y1, inset, aantalX, aantalY, z, r = 0.035, h = 0.05) {
+  const lijst = [], hex = (x, y) => lijst.push(new THREE.CylinderGeometry(r, r, h, 6).rotateX(Math.PI / 2).translate(x, y, z));
+  for (let i = 0; i < aantalX; i++) { const x = x0 + inset + (x1 - x0 - 2 * inset) * i / (aantalX - 1); hex(x, y0 + inset); hex(x, y1 - inset); }
+  for (let i = 1; i < aantalY - 1; i++) { const y = y0 + inset + (y1 - y0 - 2 * inset) * i / (aantalY - 1); hex(x0 + inset, y); hex(x1 - inset, y); }
+  return lijst;
+}
+
 function bouwBlower() {
   const huis = maakOnderdeel('blowerhuis', 'Blowerhuis');
-  const y0 = 3.37, y1 = 4.76;
-  voegMesh(huis, extrudeerZ(afgerondeRechthoek(-1.12, y0, 1.12, y1, 0.24), 3.9, 0.07).translate(0, 0, BLOWER.zMidden),
-    MAT.gepolijstAlu, 'blowerhuis', true);
-  const ribben = [];
-  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) {
-    const y = y0 + 0.3 + i * 0.2;
-    ribben.push(extrudeerZ(afgerondeRechthoek(-0.04, -0.03, 0.04, 0.03, 0.02), 3.5, 0.02).translate(s * 1.13, y, BLOWER.zMidden));
+  const { y0, y1, zMidden: zm, kern } = BLOWER;
+  const plaatB = 1.17, plaatD = 0.16, zVoor = zm + kern / 2 + plaatD / 2, zAchter = zm - kern / 2 - plaatD / 2;
+  const glad = [
+    extrudeerZ(blowerProfiel(), kern + 0.02, 0.012, 1, 10).translate(0, 0, zm),
+    // voor- en achterplaat, iets groter dan het geribde huis
+    ...[zVoor, zAchter].map(z => extrudeerZ(afgerondeRechthoek(-plaatB, y0, plaatB, y1 + 0.02, 0.2), plaatD, 0.035).translate(0, 0, z)),
+    // voet met bevestigingsflens, en de adapterplaat voor de carburateurs bovenop
+    extrudeerZ(afgerondeRechthoek(-1.28, y0, 1.28, y0 + 0.07, 0.025), kern + 0.3, 0.02).translate(0, 0, zm),
+    extrudeerZ(afgerondeRechthoek(-0.72, y1 - 0.02, 0.72, CARB.basis, 0.025), CARB.zs[0] - CARB.zs[1] + 1.05, 0.02)
+      .translate(0, 0, (CARB.zs[0] + CARB.zs[1]) / 2),
+    // tandwielkast voorop
+    extrudeerZ(afgerondeRechthoek(-0.98, y0 + 0.12, 0.98, y1 - 0.08, 0.2), 0.24, 0.05).translate(0, 0, zVoor + plaatD / 2 + 0.11),
+  ];
+  voegMesh(huis, samen(glad), MAT.gepolijstAlu, 'blowerhuis', true);
+  // Chroom: snuit naar de poelie en alle bouten (boutenkrans op de platen, rij langs de voet)
+  const zKast = zVoor + plaatD / 2 + 0.23;
+  const chroom = [
+    cilinderZ(0.24, 0.66).translate(0, BLOWER.y, 2.6 + (zKast - 2.3)),
+    boutenKrans(0.8, 10, zKast + 0.02, 0.04, 0.04).scale(1.12, 0.75, 1).translate(0, BLOWER.y, 0),
+    ...boutenRand(-plaatB, y0, plaatB, y1, 0.09, 6, 5, zVoor + plaatD / 2 + 0.02),
+    ...boutenRand(-plaatB, y0, plaatB, y1, 0.09, 6, 5, zAchter - plaatD / 2 - 0.02),
+  ];
+  for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) {
+    chroom.push(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 6).translate(sx * 1.2, y0 + 0.095, zm - 1.75 + i * 3.5 / 8));
   }
-  voegMesh(huis, samen(ribben), MAT.chroom, 'blowerhuis_ribben', true);
-  // Tandwielkast voorop + aandrijfas (snuit) naar de poelie
-  voegMesh(huis, extrudeerZ(afgerondeRechthoek(-1.0, y0 + 0.1, 1.0, y1 - 0.06, 0.2), 0.24, 0.05).translate(0, 0, 2.18),
-    MAT.chroom, 'blower_tandwielkast', true);
-  voegMesh(huis, cilinderZ(0.24, 0.66).translate(0, BLOWER.y, 2.6), MAT.chroom, 'blower_snuit');
-  voegMesh(huis, boutenKrans(0.8, 10, 2.31, 0.04, 0.04).scale(1.12, 0.75, 1).translate(0, BLOWER.y, 0), MAT.staal, 'blower_bouten');
+  voegMesh(huis, samen(chroom), MAT.chroom, 'blowerhuis_bouten');
 
   for (const [i, s] of [[1, -1], [2, 1]]) {
     const r = maakOnderdeel(`blowerrotor_${i}`, `Blowerrotor ${i}`);
@@ -1080,19 +1139,91 @@ function bouwBlower() {
     voegMesh(r, rotorGeo(s), MAT.gepolijstAlu, `blowerrotor_${i}`);
     D[`rotor${i}`] = r;
   }
+  bouwCarburateurs();
+  bouwHat();
+}
 
-  // Luchtinlaat bovenop: een gepolijste kap ("hat") met drie ronde monden die naar voren wijzen.
-  // Het zijprofiel (z, y) wordt over de breedte geëxtrudeerd; de voorkant staat haaks op de monden.
+// --- Twee vierkeel-carburateurs met vlotterkamers voor en achter, gasstang en brandstofleidingen ---
+function bouwCarburateurs() {
+  const B = CARB.basis, bz = CARB.bakZ;
+  CARB.zs.forEach((zc, k) => {
+    const nr = k + 1;
+    const o = maakOnderdeel(`carburateur_${nr}`, `Carburateur ${nr} (${nr === 1 ? 'voor' : 'achter'})`);
+    o.explodeGroep.position.set(0, B, zc);
+    const lijf = [
+      extrudeerZ(afgerondeRechthoek(-0.56, 0, 0.56, 0.12, 0.03), 0.96, 0.025),             // gasklephuis
+      extrudeerZ(afgerondeRechthoek(-0.48, 0.12, 0.48, 0.48, 0.05), 0.80, 0.04),           // hoofdlichaam
+      extrudeerZ(afgerondeRechthoek(-0.52, 0.47, 0.52, CARB.hoogte, 0.04), 0.90, 0.03),   // luchthoorn
+    ];
+    for (const s of [-1, 1]) lijf.push(extrudeerZ(afgerondeRechthoek(-0.44, 0.1, 0.44, 0.5, 0.09), 0.22, 0.05).translate(0, 0, s * bz));
+    voegMesh(o, samen(lijf), MAT.gietAlu, `carburateur_${nr}`, true);
+    // Kleine delen: schroeven en kijkglaasjes van de vlotterkamers, inlaatnippel, gashendel en gasklepas
+    const klein = [];
+    for (const s of [-1, 1]) {
+      const zv = s * (bz + 0.11);
+      for (const [x, y] of [[-0.34, 0.16], [0.34, 0.16], [-0.34, 0.44], [0.34, 0.44]])
+        klein.push(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 12).rotateX(Math.PI / 2).translate(x, y, zv + s * 0.012));
+      klein.push(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 6).rotateZ(Math.PI / 2).translate(0.45, 0.3, s * bz));
+      klein.push(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 6).rotateX(Math.PI / 2).translate(-0.22, 0.42, zv + s * 0.045));
+    }
+    klein.push(new THREE.CylinderGeometry(0.025, 0.025, 1.22, 12).rotateZ(Math.PI / 2).translate(0, 0.06, 0));
+    klein.push(new THREE.BoxGeometry(0.04, 0.26, 0.07).translate(0.63, -0.03, 0.02));
+    klein.push(new THREE.CylinderGeometry(0.035, 0.035, 0.08, 12).rotateZ(Math.PI / 2).translate(0.66, -0.13, 0.06));
+    // Verbindingsstang naar de gashendel van de achterste carburateur (hoort bij de voorste)
+    if (nr === 1) klein.push(cilinderZ(0.018, CARB.zs[0] - CARB.zs[1], 10).translate(0.68, -0.13, -(CARB.zs[0] - CARB.zs[1]) / 2 + 0.06));
+    voegMesh(o, samen(klein), MAT.chroom, `carburateur_${nr}_details`);
+  });
+
+  // Brandstof: verdeelblok met drukregelaar naast de carburateurs, vier gevlochten leidingen naar de vlotterkamers
+  const bl = maakOnderdeel('brandstofleiding', 'Brandstofleidingen');
+  const blok = V3(-0.9, BLOWER.y1 + 0.14, (CARB.zs[0] + CARB.zs[1]) / 2);
+  const leidingen = [], rood = [
+    new THREE.BoxGeometry(0.2, 0.28, 0.42).translate(blok.x, blok.y, blok.z),
+    new THREE.CylinderGeometry(0.1, 0.1, 0.22, 24).translate(blok.x, blok.y + 0.25, blok.z),             // drukregelaar
+    new THREE.CylinderGeometry(0.03, 0.03, 0.1, 12).translate(blok.x, blok.y + 0.41, blok.z),
+    new THREE.CylinderGeometry(0.05, 0.05, 0.1, 6).rotateX(Math.PI / 2).translate(blok.x, blok.y - 0.04, blok.z - 0.25),  // aanvoer: afgedopt
+    new THREE.CylinderGeometry(0.055, 0.04, 0.04, 16).rotateX(Math.PI / 2).translate(blok.x, blok.y - 0.04, blok.z - 0.31),
+  ];
+  const fitting = (p, as) => new THREE.CylinderGeometry(0.052, 0.052, 0.11, 6).applyMatrix4(
+    new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), as))).translate(p.x, p.y, p.z);
+  const nippels = [];
+  CARB.zs.forEach(zc => { for (const s of [-1, 1]) nippels.push({ p: V3(-0.22, CARB.basis + 0.42, zc + s * (CARB.bakZ + 0.2)), s }); });
+  nippels.forEach(({ p, s }, i) => {
+    const zUit = blok.z + (p.z > blok.z ? 1 : -1) * 0.12, poort = V3(blok.x - 0.1, blok.y + 0.04 - (i % 2) * 0.08, zUit);
+    const pts = [poort, poort.clone().add(V3(-0.14, 0, 0)), V3(blok.x - 0.2, p.y + 0.1, (zUit + p.z) / 2 + s * 0.05),
+      V3(p.x - 0.1, p.y + 0.06, p.z + s * 0.16), p.clone().add(V3(0, 0, s * 0.05))];
+    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    const t = new THREE.TubeGeometry(curve, 48, 0.034, 10, false);
+    const uv = t.attributes.uv, L = curve.getLength();
+    for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getX(j) * L / 0.07, uv.getY(j) * 4);
+    leidingen.push(t);
+    rood.push(fitting(p.clone().add(V3(0, 0, s * 0.07)), V3(0, 0, 1)), fitting(poort.clone().add(V3(-0.06, 0, 0)), V3(1, 0, 0)));
+  });
+  voegMesh(bl, samen(leidingen), MAT.gevlochten, 'brandstofleiding');
+  voegMesh(bl, samen(rood), MAT.anodized, 'brandstofleiding_fittingen');
+}
+
+// --- Luchtinlaat bovenop ("hat"): brede, platte schep met ribben en drie ronde monden die naar voren wijzen ---
+// Het zijprofiel (z, y) wordt over de breedte geëxtrudeerd; de voorkant staat haaks op de monden.
+function bouwHat() {
   const hat = maakOnderdeel('luchtinlaat', 'Luchtinlaat');
-  const sn = Math.sin(HAT.hoek), cs = Math.cos(HAT.hoek);
+  const sn = Math.sin(HAT.hoek), cs = Math.cos(HAT.hoek), yb = HAT.basis, za = HAT.achter;
   const as = V3(0, sn, cs);                                   // richting van de monden
-  const onderZ = HAT.z - ((4.84 - HAT.y) / cs) * sn;
+  const onderZ = HAT.z - ((yb - HAT.y) / cs) * sn;
+  const mondTop = V2(HAT.z - 0.52 * sn, HAT.y + 0.52 * cs), ctrl = V2(-0.2, HAT.y + 0.36), eind = V2(za, yb + 0.2);
   const zij = new THREE.Shape();
-  zij.moveTo(-1.25, 4.84); zij.lineTo(onderZ, 4.84);
-  zij.lineTo(HAT.z - 0.52 * sn, HAT.y + 0.52 * cs);
-  zij.quadraticCurveTo(-0.2, HAT.y + 0.62, -1.25, 5.1); zij.lineTo(-1.25, 4.84);
-  voegMesh(hat, extrudeerZ(zij, 2.2, 0.08, 1, 32).rotateY(-Math.PI / 2), MAT.gepolijstAlu, 'luchtinlaat', true);
-  voegMesh(hat, extrudeerZ(afgerondeRechthoek(-1.05, 4.76, 1.05, 4.86, 0.03), 2.6, 0.03).translate(0, 0, -0.05), MAT.gepolijstAlu, 'luchtinlaat_voet');
+  zij.moveTo(za, yb); zij.lineTo(onderZ, yb); zij.lineTo(mondTop.x, mondTop.y);
+  zij.quadraticCurveTo(ctrl.x, ctrl.y, eind.x, eind.y); zij.lineTo(za, yb);
+  const breed = 2 * HAT.halfBreed;
+  const glad = [extrudeerZ(zij, breed, 0.08, 1, 32).rotateY(-Math.PI / 2),
+    extrudeerZ(afgerondeRechthoek(-HAT.halfBreed + 0.05, yb - 0.08, HAT.halfBreed - 0.05, yb + 0.02, 0.03), onderZ - za + 0.1, 0.03)
+      .translate(0, 0, (onderZ + za) / 2)];
+  // Ribben bovenop, die de bovenkromme volgen
+  const kromme = new THREE.QuadraticBezierCurve(mondTop, ctrl, eind), boven = [];
+  for (let i = 0; i <= 24; i++) boven.push(kromme.getPoint(0.12 + 0.86 * i / 24));
+  const rib = new THREE.Shape([...boven.map(p => V2(p.x, p.y - 0.04)), ...boven.reverse().map(p => V2(p.x, p.y + 0.045))]);
+  for (const x of [-0.98, -0.35, 0.35, 0.98]) glad.push(extrudeerZ(rib, 0.07, 0.02, 1, 4).rotateY(-Math.PI / 2).translate(x, 0, 0));
+  voegMesh(hat, samen(glad), MAT.gepolijstAlu, 'luchtinlaat', true);
   // Drie monden (draaidelen) met een opstaande rand, en een donkere achterwand
   const ri = HAT.rBinnen, ro = HAT.rBinnen + 0.035, L = HAT.lengte;
   const mondProfiel = [[ri, 0], [ro, 0], [ro, L], [ro + 0.045, L], [ro + 0.045, L + 0.05], [ri, L + 0.05], [ri, 0]];
@@ -1440,7 +1571,9 @@ const INFO = {
   blowerpoelie: 'Wordt door de riem aangedreven en laat de blower draaien. Hij is kleiner dan de krukaspoelie en draait daardoor 1,5× zo snel.',
   krukaspoelie: 'Zit voorop de krukas en drijft via de getande riem de blower aan.',
   blowerriem: 'Een getande riem die niet kan slippen, zodat de blower altijd precies in de pas loopt met de krukas.',
-  luchtinlaat: 'Hier zuigt de blower zijn lucht aan, via drie ronde monden die zoveel mogelijk lucht vangen.',
+  luchtinlaat: 'Hier zuigt de blower zijn lucht aan, via drie ronde monden die zoveel mogelijk lucht vangen. De platte schep met ribben staat op de twee carburateurs.',
+  carburateur: 'Een vierkeel-carburateur: hij mengt benzine door de lucht die via de hat binnenkomt. Er staan er twee achter elkaar; een stang verbindt de gashendels, zodat ze samen opengaan. De blower perst het mengsel daarna de motor in.',
+  brandstofleiding: 'Gevlochten leidingen brengen de benzine van een verdeelblok met drukregelaar naar de vier vlotterkamers. De regelaar houdt de druk constant, zodat beide carburateurs evenveel brandstof krijgen.',
   gaskleppen: 'Drie vlinderkleppen op één as, verbonden met het gaspedaal. Hoe verder open, hoe meer lucht de blower krijgt en hoe harder de motor kan.',
   uitlaatspruitstuk: 'Voert de uitlaatgassen af via vier aparte bochten die samenkomen in één verzamelpijp. Zo hinderen de cilinders elkaar niet.',
   carterpan: 'Het oliereservoir onder de motor. De oliepomp haalt hier de smeerolie vandaan voor alle draaiende delen.',
@@ -1469,7 +1602,7 @@ function liveRegel(o) {
   if (['krukas', 'vliegwiel', 'krukaspoelie'].includes(soort)) return `${f(tpm)} tpm`;
   if (['nokkenas', 'distributieketting'].includes(soort)) return `${f(tpm / 2)} tpm (halve krukassnelheid)`;
   if (soort.startsWith('blower')) return `Blower: ${f(tpm * BLOWER_OVERBRENGING)} tpm`;
-  if (['gaskleppen', 'luchtinlaat'].includes(soort)) return `Gasklep ${Math.round(gasStand * 100)}% open`;
+  if (['gaskleppen', 'luchtinlaat', 'carburateur'].includes(soort)) return `Gasklep ${Math.round(gasStand * 100)}% open`;
   return '';
 }
 

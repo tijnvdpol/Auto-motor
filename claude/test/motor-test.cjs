@@ -34,7 +34,7 @@ const STANDPUNTEN = {
   if ((await p.textContent('#kwaliteit')).includes('laag')) await p.click('#kwaliteit');
   await p.waitForTimeout(2000);
   const zet = async s => {
-    await p.evaluate(s => { const M = window.__motor; if (s) { M.camera.position.set(...s.pos); M.controls.target.set(...s.doel); } else { M.camera.position.set(11.5, 6.6, 13.5); M.controls.target.set(0, 1.9, -0.2); } M.controls.update(); }, s);
+    await p.evaluate(s => { const M = window.__motor; if (s) { M.camera.position.set(...s.pos); M.controls.target.set(...s.doel); } else { M.camera.position.set(12.2, 7.3, 14.4); M.controls.target.set(0, 2.3, -0.2); } M.controls.update(); }, s);
     await p.waitForTimeout(1500);
   };
   for (const [naam, s] of Object.entries(STANDPUNTEN)) { await zet(s); await p.screenshot({ path: `${uit}/${naam}.png` }); }
@@ -83,7 +83,7 @@ const STANDPUNTEN = {
   }
   if (opt.has('--show')) {
     await p.keyboard.press('KeyS');
-    for (const t of [24, 27, 30]) { await p.evaluate(t => window.__motor.naarShowTijd(t), t); await p.waitForTimeout(1500); await p.screenshot({ path: `${uit}/show-${t}.png` }); }
+    for (const t of [15, 18, 21, 24, 27, 30]) { await p.evaluate(t => { window.__motor.naarShowTijd(t); window.__motor.zetExplodeDirect(t >= 12 && t < 33 ? 1 : 0); }, t); await p.waitForTimeout(1500); await p.screenshot({ path: `${uit}/show-${t}.png` }); }
     await p.keyboard.press('Escape');
   }
   if (opt.has('--foto')) {

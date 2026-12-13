@@ -23,3 +23,15 @@ Gevonden en opgelost tijdens het testen:
 - Headers zwart in de foto-modus (zie hierboven, RGBA).
 
 Draw calls op "hoog": 755 (ongewijzigd).
+
+## Stap 2 · Blower, carburateurs en hat
+
+- Blowerhuis: nieuw dwarsprofiel met 8 diepe, ronde ribben per zijkant, voor- en achterplaat met boutenrand, voetflens met 9 zeskantbouten per kant, adapterplaat voor de carburateurs. Van 5 naar 2 meshes (gepolijst + chroom).
+- Carburateurs (`carburateur_1` voor, `carburateur_2` achter): gasklephuis, hoofdlichaam, luchthoorn, vlotterkamers voor en achter met schroeven, kijkglaasje en inlaatnippel, gashendel; de voorste heeft de verbindingsstang naar de achterste. `huis = true` voor doorkijk.
+- `brandstofleiding`: verdeelblok met drukregelaar op de blower (aanvoer afgedopt), vier gevlochten leidingen (canvas-vlechttextuur) met rode AN-fittingen naar de vlotterkamers.
+- Hat: staat 0,64 hoger (`HAT.basis`), breder (2,24) en platter, met vier ribben die de bovenkromme volgen. Monden en vlinderkleppen ongewijzigd.
+- Exploded: carburateurs en brandstofleiding `op` 3,8 (fase 0), luchtinlaat en gaskleppen `op` 5,0. Blowerhuis blijft `op` 3,0 in fase 1; alles blijft vrij van elkaar.
+- Show: overzichten (12–21 s) verder weg en hoger, inzoommomenten (24–27 s) doel y 7,3/7,1 i.p.v. 6,8/6,6.
+- Startbeeld iets ruimer (`CAMERA_START`), zodat de hogere hat niet tegen de bovenrand komt.
+
+Draw calls op "hoog": 763.
