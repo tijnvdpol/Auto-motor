@@ -5,3 +5,4 @@ Thumbs.db
 v8-motor-foto-*.png
 test-results/
 playwright-report/
+claude/test/deps/

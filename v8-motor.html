@@ -170,6 +170,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -273,9 +274,27 @@ const FOTO = {
   maxOnscherpte: 1400,    // lensopening bij onscherpte 100% (mm, schaal van de path tracer)
   lamellen: 6,            // zeskantige bokeh
   softbox: { positie: [6, 13, 9], intensiteit: 620, straal: 3.2 },   // zacht hoofdlicht i.p.v. de harde key light
+  // Grote lichtvlakken zoals in een autostudio: de studio-HDRI heeft zwarte doeken rondom, en zonder deze vlakken
+  // spiegelt gepolijst metaal in de foto vooral zwart. [positie, breedte, hoogte, intensiteit]
+  lichtvlakken: [[[0, 13, 1], 9, 5, 6], [[11, 5, 8], 1.6, 7, 7], [[-9, 5, 9], 1.6, 7, 5]],
   vloerKleur: 0x1c1f24,
   omgevingVervaging: 0.18,   // 0 = scherpe reflecties met meer ruis, hoger = rustiger maar vager chroom
 };
+
+// Lichtomgeving en oppervlakken uit echte opnames: Poly Haven-HDRI's en normal maps (CC0) uit @pmndrs/assets.
+// Lukt het laden niet, dan blijven RoomEnvironment en zelfgetekende ruis als terugval.
+const OMGEVING = {
+  pakket: 'https://cdn.jsdelivr.net/npm/@pmndrs/assets@1.7.0/',
+  hdri: 'studio',          // alternatief om te proberen: 'workshop' (306 kB, warmer, drukker)
+  intensiteit: 1.0,        // sterkte van de reflecties en het omgevingslicht
+  draaiing: 200,           // graden om de verticale as: waar de felle lichtpanelen vandaan komen
+  normalMaps: {            // nummers uit @pmndrs/assets/normals (512 px, webp)
+    korrel: '0021',        // fijne korrel: gietwerk en rubber
+    geborsteld: '0004',    // langgerekte strepen: geborsteld RVS van de headers
+  },
+};
+// Afwerking van motorblok en cilinderkoppen: 'zwart' (zijdeglans gelakt), 'rood' (zoals de klepdeksels) of 'alu' (ruw gegoten)
+const BLOKAFWERKING = 'zwart';
 
 const KLEUREN = {
   achtergrondMidden: '#2a3039',
@@ -287,7 +306,11 @@ const KLEUREN = {
   donkerStaal: 0x4a4e55,
   rubber: 0xffffff,          // de riem krijgt zijn kleur uit een textuur
   rood: 0xa40d14,
-  header: 0xc9c2b8,
+  zwartLak: 0x0b0c0e,
+  rubber2: 0x1d1e20,         // slangen en kabels
+  headerStaal: '#cfccc6',    // geborsteld RVS, met aanloopkleuren bij de poorten:
+  headerGoud: '#d2a75e',
+  headerBlauw: '#5e67b0',
   porselein: 0xf4f1ea,
 };
 
@@ -391,13 +414,33 @@ scene.background = maakAchtergrond();
 // Dezelfde achtergrond ook achter het canvas: in de foto-modus is de path-traced achtergrond doorzichtig
 document.body.style.background = `#07080b url(${scene.background.image.toDataURL()}) center / 100% 100% no-repeat`;
 
-// Omgevingsbelichting voor de reflecties: RoomEnvironment, niets te downloaden
+// Omgevingsbelichting: eerst RoomEnvironment (direct beschikbaar), daarna de studio-HDRI zodra die binnen is.
+// De zichtbare achtergrond blijft het donkere verloop; de HDRI is alleen voor reflecties en licht.
 const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+let omgevingRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+scene.environment = omgevingRT.texture;
 scene.environmentIntensity = 0.85;
+scene.environmentRotation.y = OMGEVING.draaiing * DEG;
+let omgevingLaadt = true;
+async function laadOmgeving() {
+  try {
+    const { default: url } = await import(`${OMGEVING.pakket}hdri/${OMGEVING.hdri}.exr.js`);
+    const hdr = await new EXRLoader().setDataType(THREE.HalfFloatType).loadAsync(url);
+    hdr.mapping = THREE.EquirectangularReflectionMapping;
+    const rt = pmrem.fromEquirectangular(hdr);
+    hdr.dispose();
+    omgevingRT.dispose(); omgevingRT = rt;
+    scene.environment = rt.texture;
+    scene.environmentIntensity = OMGEVING.intensiteit;
+  } catch (err) {
+    console.warn('Studio-HDRI kon niet geladen worden; RoomEnvironment blijft als terugval.', err);
+  }
+  omgevingLaadt = false;
+}
+laadOmgeving();
 
-// Key light met zachte schaduw, plus koel en warm strijklicht voor de randen
-const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.6);
+// Key light voor de schaduwen; de HDRI geeft al veel licht, dus de strijklichten zijn alleen nog accenten
+const keyLight = new THREE.DirectionalLight(0xfff1e0, 1.9);
 keyLight.position.set(6, 13, 9);
 keyLight.target.position.set(0, 1, -0.3);
 keyLight.castShadow = true;
@@ -406,11 +449,11 @@ keyLight.shadow.bias = -0.0004;
 keyLight.shadow.normalBias = 0.025;
 scene.add(keyLight, keyLight.target);
 
-const randKoel = new THREE.DirectionalLight(0x8fb2ff, 1.6);
+const randKoel = new THREE.DirectionalLight(0x8fb2ff, 0.9);
 randKoel.position.set(-9, 5, -8);
-const randWarm = new THREE.DirectionalLight(0xff8a3d, 1.1);
+const randWarm = new THREE.DirectionalLight(0xff8a3d, 0.6);
 randWarm.position.set(9, 2.5, -7);
-scene.add(randKoel, randWarm, new THREE.HemisphereLight(0xb8c8ff, 0x1a120c, 0.35));
+scene.add(randKoel, randWarm, new THREE.HemisphereLight(0xb8c8ff, 0x1a120c, 0.12));
 
 // Vloer die alleen schaduw ontvangt (de achtergrond blijft zichtbaar)
 const vloer = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.55 }));
@@ -423,51 +466,147 @@ scene.add(vloer);
 /* =====================================================================
    MATERIALEN
    ===================================================================== */
-// Ruistextuur voor het licht ruwe gietaluminium
-function ruisTextuur() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
+// Vloeiende, naadloos herhalende ruis (value noise met meerdere lagen). Vaste seed: de motor ziet er elke keer hetzelfde uit.
+function maakRuis(n, lagen, seed) {
+  const uit = new Float32Array(n * n);
+  let totaal = 0;
+  for (const [periode, gewicht] of lagen) {
+    let a = seed++ * 2654435761 >>> 0;
+    const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const rooster = Float32Array.from({ length: periode * periode }, rnd);
+    const glad = t => t * t * (3 - 2 * t);
+    for (let y = 0; y < n; y++) {
+      const fy = y / n * periode, y0 = Math.floor(fy), ty = glad(fy - y0), y1 = (y0 + 1) % periode;
+      for (let x = 0; x < n; x++) {
+        const fx = x / n * periode, x0 = Math.floor(fx), tx = glad(fx - x0), x1 = (x0 + 1) % periode;
+        const boven = rooster[y0 * periode + x0] * (1 - tx) + rooster[y0 * periode + x1] * tx;
+        const onder = rooster[y1 * periode + x0] * (1 - tx) + rooster[y1 * periode + x1] * tx;
+        uit[y * n + x] += gewicht * (boven * (1 - ty) + onder * ty);
+      }
+    }
+    totaal += gewicht;
+  }
+  for (let i = 0; i < uit.length; i++) uit[i] /= totaal;
+  return uit;
+}
+// Grijswaarden (0–1) naar een herhalende textuur
+function grijsTextuur(n, waarde, srgb = false) {
+  const c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d'), img = g.createImageData(n, n);
   for (let i = 0; i < n * n; i++) {
-    const v = 170 + Math.random() * 85;
+    const v = Math.round(klem(waarde(i)) * 255);
     img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
   }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.5, 2.5);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-const ruis = ruisTextuur();
+// Normal map uit een hoogteveld: terugval zolang (of als) de echte normal maps niet geladen zijn
+function normaalVanHoogte(n, h, sterkte) {
+  const c = document.createElement('canvas'); c.width = c.height = n;
+  const g = c.getContext('2d'), img = g.createImageData(n, n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const dx = (h[y * n + (x + 1) % n] - h[y * n + (x + n - 1) % n]) * sterkte;
+    const dy = (h[((y + 1) % n) * n + x] - h[((y + n - 1) % n) * n + x]) * sterkte;
+    const l = Math.hypot(dx, dy, 1), i = (y * n + x) * 4;
+    img.data[i] = (-dx / l * 0.5 + 0.5) * 255; img.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;
+    img.data[i + 2] = (1 / l * 0.5 + 0.5) * 255; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return t;
+}
+const klem = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+
+// Gietwerk: grove vlekken (waar het gietstuk wat doffer en vuiler is) plus fijne korrel
+const RN = 256;
+const ruisGrof = maakRuis(RN, [[4, 1], [8, 0.6], [16, 0.3]], 11);
+const ruisFijn = maakRuis(RN, [[32, 1], [64, 0.8], [128, 0.6]], 41);
+const tex = {
+  gietRuwheid: grijsTextuur(RN, i => 0.50 + 0.22 * ruisGrof[i] + 0.14 * (ruisFijn[i] - 0.5)),
+  gietKleur: grijsTextuur(RN, i => 1.0 - 0.13 * klem((ruisGrof[i] - 0.4) * 1.8) - 0.04 * ruisFijn[i], true),
+  // Vegen op gepolijst metaal: langgerekte, zachte strepen in de ruwheid
+  vegen: (() => {
+    const lang = maakRuis(RN, [[3, 1], [6, 0.5]], 71), streep = maakRuis(RN, [[48, 1], [96, 0.5]], 91);
+    // streep-ruis vooral in één richting: lees hem uitgerekt over x
+    return grijsTextuur(RN, i => {
+      const x = i % RN, y = (i - x) / RN, s = streep[y * RN + (Math.floor(x / 8) % RN)];
+      return 0.40 + 0.30 * lang[i] + 0.12 * (s - 0.5);
+    });
+  })(),
+  korrel: normaalVanHoogte(RN, ruisFijn, 6),
+  geborsteld: (() => {   // strepen langs x
+    const r = maakRuis(RN, [[64, 1], [128, 0.7]], 131);
+    return normaalVanHoogte(RN, r.map((v, i) => r[(i - i % RN) + Math.floor((i % RN) / 32)]), 4);
+  })(),
+};
+tex.gietRuwheid.repeat.set(0.45, 0.45); tex.gietKleur.repeat.set(0.18, 0.18);
+tex.vegen.repeat.set(0.35, 0.35);
+tex.korrel.repeat.set(1.6, 1.6);
+
+// Echte normal maps uit het pakket. Ze vervangen het beeld van de terugval-texturen (en hun kopieën),
+// zodat materialen en hun doorkijk- en oplicht-kopieën vanzelf meegaan.
+const normaalKopieen = { korrel: [tex.korrel], geborsteld: [tex.geborsteld] };
+function normaalKopie(soort, rx, ry) {
+  const t = tex[soort].clone(); t.repeat.set(rx, ry); normaalKopieen[soort].push(t); return t;
+}
+async function laadNormalMaps() {
+  await Promise.all(Object.entries(OMGEVING.normalMaps).map(async ([soort, nr]) => {
+    try {
+      const { default: url } = await import(`${OMGEVING.pakket}normals/${nr}.webp.js`);
+      const img = new Image(); img.src = url; await img.decode();
+      // eerst vrijgeven: het nieuwe beeld is groter, de oude GPU-texture past er niet in
+      for (const t of normaalKopieen[soort]) { t.dispose(); t.image = img; t.needsUpdate = true; }
+    } catch (err) { console.warn(`Normal map ${nr} kon niet geladen worden; zelfgetekende ruis blijft.`, err); }
+  }));
+}
 
 // Getande riem: donkere strepen die meeschuiven als de riem loopt
 function riemTextuur() {
   const c = document.createElement('canvas'); c.width = 64; c.height = 16;
   const g = c.getContext('2d');
-  g.fillStyle = '#1b1c1e'; g.fillRect(0, 0, 64, 16);
-  g.fillStyle = '#0a0a0b'; g.fillRect(0, 0, 26, 16);
-  g.fillStyle = '#2a2b2e'; g.fillRect(26, 0, 3, 16);
+  g.fillStyle = '#222326'; g.fillRect(0, 0, 64, 16);
+  g.fillStyle = '#111214'; g.fillRect(0, 0, 26, 16);
+  g.fillStyle = '#2e3033'; g.fillRect(26, 0, 3, 16);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
 const MAT = {
-  gietAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gietAlu, metalness: 1, roughness: 0.62,
-    roughnessMap: ruis, bumpMap: ruis, bumpScale: 0.6 }),
-  gepolijstAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gepolijstAlu, metalness: 1, roughness: 0.14,
-    clearcoat: 0.4, clearcoatRoughness: 0.08 }),
-  chroom: new THREE.MeshPhysicalMaterial({ color: KLEUREN.chroom, metalness: 1, roughness: 0.04 }),
-  staal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.staal, metalness: 1, roughness: 0.3 }),
-  donkerStaal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.donkerStaal, metalness: 1, roughness: 0.38 }),
-  zuiger: new THREE.MeshPhysicalMaterial({ color: 0xcfd3d7, metalness: 1, roughness: 0.28 }),
+  // Gegoten: dof, met vlekken en korrel
+  gietAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gietAlu, metalness: 1, roughness: 1,
+    map: tex.gietKleur, roughnessMap: tex.gietRuwheid, normalMap: tex.korrel, normalScale: V2(0.45, 0.45) }),
+  // Gepolijst en verchroomd: spiegelend, maar met lichte vegen
+  gepolijstAlu: new THREE.MeshPhysicalMaterial({ color: KLEUREN.gepolijstAlu, metalness: 1, roughness: 0.24,
+    roughnessMap: tex.vegen, clearcoat: 0.3, clearcoatRoughness: 0.08 }),
+  chroom: new THREE.MeshPhysicalMaterial({ color: KLEUREN.chroom, metalness: 1, roughness: 0.09, roughnessMap: tex.vegen }),
+  staal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.staal, metalness: 1, roughness: 0.62, roughnessMap: tex.vegen }),
+  donkerStaal: new THREE.MeshPhysicalMaterial({ color: KLEUREN.donkerStaal, metalness: 1, roughness: 0.42,
+    roughnessMap: tex.gietRuwheid }),
+  zuiger: new THREE.MeshPhysicalMaterial({ color: 0xcfd3d7, metalness: 1, roughness: 0.3, roughnessMap: tex.gietRuwheid }),
   rood: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rood, metalness: 0.45, roughness: 0.32,
     clearcoat: 1, clearcoatRoughness: 0.05 }),
-  header: new THREE.MeshPhysicalMaterial({ color: KLEUREN.header, metalness: 1, roughness: 0.2,
-    iridescence: 0.35, iridescenceIOR: 1.6, iridescenceThicknessRange: [300, 520] }),
+  // Gelakt gietwerk: zijdeglans, de korrel van het gietstuk schemert door de lak
+  zwartLak: new THREE.MeshPhysicalMaterial({ color: KLEUREN.zwartLak, metalness: 0, roughness: 0.38,
+    normalMap: tex.korrel, normalScale: V2(0.2, 0.2), clearcoat: 0.6, clearcoatRoughness: 0.28 }),
+  // Geborsteld RVS; de aanloopkleuren komen uit de vertexkleuren
+  header: new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, metalness: 1, roughness: 0.3,
+    normalMap: normaalKopie('geborsteld', 14, 1), normalScale: V2(0.3, 0.3) }),
   porselein: new THREE.MeshPhysicalMaterial({ color: KLEUREN.porselein, metalness: 0, roughness: 0.25, clearcoat: 0.6 }),
-  riem: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rubber, map: riemTextuur(), metalness: 0, roughness: 0.82 }),
+  // Rubber: mat, iets grijzig, met fijne korrel
+  riem: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rubber, map: riemTextuur(), metalness: 0, roughness: 0.78,
+    normalMap: normaalKopie('korrel', 30, 1), normalScale: V2(0.3, 0.3) }),
+  rubber: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rubber2, metalness: 0, roughness: 0.72,
+    normalMap: normaalKopie('korrel', 12, 1), normalScale: V2(0.35, 0.35) }),
   ketting: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: riemTextuur(), metalness: 0.9, roughness: 0.4 }),
   binnen: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: 0.4, roughness: 0.6 }),
 };
+MAT.blok = { zwart: MAT.zwartLak, rood: MAT.rood, alu: MAT.gietAlu }[BLOKAFWERKING] ?? MAT.gietAlu;
+laadNormalMaps();
 
 /* =====================================================================
    GEOMETRIE-HULPFUNCTIES
@@ -548,11 +687,19 @@ function boutenKrans(straal, aantal, z, r = 0.045, h = 0.05) {
   return samen(lijst);
 }
 
-// Geometrieën samenvoegen tot één mesh (scheelt draw calls)
-function samen(lijst) {
+// Geometrieën samenvoegen tot één mesh (scheelt draw calls). Met metKleur blijven vertexkleuren behouden
+// (onderdelen zonder kleur krijgen dan de opgegeven standaardkleur). Altijd RGBA: de path tracer leest vier kanalen
+// en vermenigvuldigt ook met de alfa; met alleen RGB wordt het onderdeel in de foto-modus zwart.
+function samen(lijst, metKleur = null) {
   const gs = lijst.map(g => {
     const n = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k);
+    if (metKleur && !n.attributes.color) {
+      const kl = new Float32Array(n.attributes.position.count * 4);
+      for (let i = 0; i < kl.length; i += 4) { kl[i] = metKleur.r; kl[i + 1] = metKleur.g; kl[i + 2] = metKleur.b; kl[i + 3] = 1; }
+      n.setAttribute('color', new THREE.BufferAttribute(kl, 4));
+    }
+    const houden = metKleur ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv'];
+    for (const k of Object.keys(n.attributes)) if (!houden.includes(k)) n.deleteAttribute(k);
     n.clearGroups();
     return n;
   });
@@ -628,7 +775,7 @@ function bouwMotorblok() {
     p(L, 0.80, 1.05), p(L, 0.75, DEK), p(L, -0.75, DEK), V2(0.6, 1.72),
     V2(-0.6, 1.72), p(R, 0.75, DEK), p(R, -0.75, DEK), p(R, -0.80, 1.05),
   ]);
-  voegMesh(o, extrudeerZ(vorm, 5.0, 0.06), MAT.gietAlu, 'motorblok', true);
+  voegMesh(o, extrudeerZ(vorm, 5.0, 0.06), MAT.blok, 'motorblok', true);
   // Vorstpluggen en ribben aan de zijkant als detail
   const details = [];
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
@@ -846,7 +993,7 @@ function bouwKoppen() {
     const kop = maakOnderdeel(`cilinderkop_${kant}`, `Cilinderkop ${kant}`);
     inBank(kop, bank, bank.zVerschuif);
     const kopVorm = afgerondeRechthoek(-0.75, DEK, 0.75, DEK + MATEN.kopHoogte, 0.06);
-    voegMesh(kop, extrudeerZ(kopVorm, lengte, 0.06), MAT.gietAlu, `cilinderkop_${kant}`, true);
+    voegMesh(kop, extrudeerZ(kopVorm, lengte, 0.06), MAT.blok, `cilinderkop_${kant}`, true);
     // Bougies aan de buitenkant, schuin naar beneden
     const bougies = [], kapjes = [];
     for (const c of cilinders.filter(c => c.bank === bank)) {
@@ -1040,6 +1187,21 @@ function bouwDeksels() {
 }
 
 // --- Uitlaatspruitstukken (headers): 4 bochten per kant die samenkomen in een verzamelpijp ---
+// Aanloopkleur van geborsteld RVS: blauw en goud vlak bij de hete poort, verderop gewoon staal.
+const HEADERKLEUR = { staal: new THREE.Color(KLEUREN.headerStaal), goud: new THREE.Color(KLEUREN.headerGoud), blauw: new THREE.Color(KLEUREN.headerBlauw) };
+function aanloopKleuren(tube, nr) {
+  const pos = tube.attributes.position, n = tube.parameters.tubularSegments, rad = tube.parameters.radialSegments;
+  const lengte = tube.parameters.path.getLength(), kl = new Float32Array(pos.count * 4).fill(1), c = new THREE.Color();
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= rad; j++) {
+    // afstand vanaf de poort, met een golvende grens zodat het niet als een ring oogt
+    const d = i / n * lengte + 0.05 * Math.sin(j / rad * Math.PI * 2 * 2 + nr * 1.7) + 0.03 * Math.sin(i * 0.7 + nr);
+    if (d < 0.16) c.lerpColors(HEADERKLEUR.blauw, HEADERKLEUR.goud, klem(d / 0.16) ** 1.5);
+    else c.lerpColors(HEADERKLEUR.goud, HEADERKLEUR.staal, klem((d - 0.16) / 0.42));
+    c.toArray(kl, (i * (rad + 1) + j) * 4);
+  }
+  tube.setAttribute('color', new THREE.BufferAttribute(kl, 4));
+  return tube;
+}
 function bouwHeaders() {
   for (const bank of [BANKEN.links, BANKEN.rechts]) {
     const kant = bank.id, sx = Math.sign(bank.beta), uit = -bank.binnen;
@@ -1057,13 +1219,13 @@ function bouwHeaders() {
       if (z - 0.7 > -2.2) pts.push(V3(X, laan, -2.45));
       const [bx, by] = bundel[k];
       pts.push(V3(X + bx * 0.1, Yverz + by * 0.1, zVerz), V3(X + bx * 0.1, Yverz + by * 0.1, zVerz - 0.3));
-      buizen.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 90, 0.095, 14, false));
+      buizen.push(aanloopKleuren(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 90, 0.095, 14, false), k));
       flenzen.push(new THREE.BoxGeometry(0.06, 0.32, 0.3).translate(uit * 0.77, DEK + 0.30, z).rotateZ(-bank.beta));
     });
     buizen.push(new THREE.CylinderGeometry(0.33, 0.23, 0.55, 32, 1).rotateX(Math.PI / 2).translate(X, Yverz, zVerz - 0.3));
     buizen.push(cilinderZ(0.23, 0.9, 32).translate(X, Yverz, zVerz - 1.0));
     buizen.push(draaiZ([[0.18, -0.06], [0.27, -0.06], [0.27, 0.06], [0.18, 0.06]], 32).translate(X, Yverz, zVerz - 1.45));
-    voegMesh(o, samen(buizen), MAT.header, `uitlaatspruitstuk_${kant}`);
+    voegMesh(o, samen(buizen, HEADERKLEUR.staal), MAT.header, `uitlaatspruitstuk_${kant}`);
     voegMesh(o, samen(flenzen), MAT.staal, `uitlaatflenzen_${kant}`);
   }
 }
@@ -1228,7 +1390,6 @@ function zetDoorkijk(aan) {
    De bewegingsGroep daarbinnen blijft gewoon draaien.
    ===================================================================== */
 const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-const klem = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
 for (const o of onderdelen) {
   const instelling = EXPLODE.onderdelen[o.id.split('_')[0]];
@@ -1490,7 +1651,8 @@ function updateShow(dt) {
    een echte studiovloer (de schaduwvloer werkt niet in een path tracer).
    ===================================================================== */
 let fotoActief = false, fotoLaadt = false, PT = null, pt = null, fotoCamera = null;
-let fotoVloer = null, fotoLicht = null, fotoOmgeving = null, fotoCameraVeranderd = false, fotoOpslaanGevraagd = false;
+const fotoLichtvlakken = [];
+let fotoVloer = null, fotoLicht = null, fotoOmgeving = null, fotoOmgevingBron = null, fotoCameraVeranderd = false, fotoOpslaanGevraagd = false;
 const fotoUi = { paneel: $('fotoPaneel'), status: $('fotoStatus'), balk: $('fotoBalk'), dof: $('dof'), dofTxt: $('dofTxt'),
   belichting: $('belichting'), belichtingTxt: $('belichtingTxt') };
 const volgendFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -1513,10 +1675,11 @@ function maakFotoScene() {
   fotoLicht.position.set(...sb.positie); fotoLicht.target.position.copy(keyLight.target.position);
   fotoLicht.radius = sb.straal; fotoLicht.visible = false;
   scene.add(fotoLicht, fotoLicht.target);
-
-  // Omgevingslicht: de path tracer wil een equirect-map, geen PMREM. We zetten de PMREM van de studio om,
-  // licht vervaagd: de kleine, felle lichtpanelen geven anders witte stipjes ("vuurvliegjes") op ruw metaal.
-  fotoOmgeving = pmremNaarEquirect(scene.environment, FOTO.omgevingVervaging);
+  for (const [positie, b, h, i] of FOTO.lichtvlakken) {
+    const l = new THREE.RectAreaLight(0xffffff, i, b, h);
+    l.position.set(...positie); l.lookAt(0, 3, 0); l.visible = false;
+    fotoLichtvlakken.push(l); scene.add(l);
+  }
 
   fotoCamera = new PT.PhysicalCamera();
   fotoCamera.apertureBlades = FOTO.lamellen;
@@ -1603,6 +1766,9 @@ async function openFoto() {
   fotoUi.status.textContent = 'Path tracer laden…'; fotoUi.balk.style.width = '0%';
   try {
     PT ??= await import('three-gpu-pathtracer');
+    // De gewone weergave (tijdens het compileren van de shaders) heeft deze tabellen nodig voor de lichtvlakken
+    const { RectAreaLightUniformsLib } = await import('three/addons/lights/RectAreaLightUniformsLib.js');
+    RectAreaLightUniformsLib.init();
   } catch (err) {
     console.error(err);
     fotoLaadt = false; sluitFoto();
@@ -1613,6 +1779,14 @@ async function openFoto() {
   fotoUi.status.textContent = 'Scène voorbereiden…';
   await volgendFrame();
   if (!pt) maakFotoScene();
+  // Omgevingslicht: de path tracer wil een equirect-map, geen PMREM. We zetten de PMREM van de studio om,
+  // licht vervaagd: de kleine, felle lichtpanelen geven anders witte stipjes ("vuurvliegjes") op ruw metaal.
+  // Opnieuw als de HDRI pas na de vorige foto binnenkwam. De draaiing (environmentRotation) doet de path tracer zelf.
+  if (fotoOmgevingBron !== scene.environment) {
+    fotoOmgeving?.dispose();
+    fotoOmgeving = pmremNaarEquirect(scene.environment, FOTO.omgevingVervaging);
+    fotoOmgevingBron = scene.environment;
+  }
 
   // Hogere resolutie; de composer (gewone weergave) volgt mee voor het overgangsbeeld
   renderer.setPixelRatio(FOTO.pixelRatio);
@@ -1623,6 +1797,7 @@ async function openFoto() {
   zetFotoMaterialen(true);
   vloer.visible = false; fotoVloer.visible = true;
   keyLight.visible = false; fotoLicht.visible = true;
+  for (const l of fotoLichtvlakken) l.visible = true;
   fotoCameraBijwerken();
   fotoCamera.focusDistance = camera.position.distanceTo(controls.target);
   zetOnscherpte(); zetBelichting();
@@ -1650,6 +1825,7 @@ function sluitFoto() {
     zetFotoMaterialen(false);
     vloer.visible = true; fotoVloer.visible = false;
     keyLight.visible = true; fotoLicht.visible = false;
+    for (const l of fotoLichtvlakken) l.visible = false;
   }
   renderer.toneMappingExposure = 1;
   bouwComposer();        // zet ook de gewone pixelratio terug
@@ -1818,7 +1994,7 @@ zetMotorstand(0);
 zetExplode(0);
 $('laden').classList.add('weg');
 // Handig voor debuggen in de console
-window.__motor = { scene, camera, controls, onderdelen, cilinders, zetMotorstand, zetExplodeDoel, startShow,
+window.__motor = { THREE, infoVan, get omgevingLaadt() { return omgevingLaadt; }, scene, camera, controls, onderdelen, cilinders, zetMotorstand, zetExplodeDoel, startShow,
   get gtao() { return gtao; }, keyLight, raak, fotoModus, FOTO, get pt() { return pt; }, get fotoCamera() { return fotoCamera; },
   naarShowTijd: t => { showTijd = t; }, zetExplodeDirect: e => { explodeStand = explodeDoel = e; zetExplode(e); } };
 requestAnimationFrame(lus);
