@@ -43,3 +43,14 @@ Draw calls op "hoog": 763.
 - Klepdeksels: rood gelakt met 13 dikke dwarsvinnen, flens met 18 bouten langs de rand en een chromen ontluchtingsdop.
 
 Draw calls op "hoog": 755 (de opengewerkte poelies zijn samengevoegd, dus netto minder dan na stap 2).
+
+## Stap 4 · Accessoires, slangen en kabels
+
+- Aparte V-riem (`vriem`, z 3,05, achter de blowerriem) van de krukaspoelie (die heeft er een V-groef bij) naar de waterpomp en de dynamo. Getand aan de binnenkant zoals de blowerriem en loopt mee; instelbaar in `VR`.
+- `waterpomp` (huis met armen en slangnippels, `huis = true` voor doorkijk) en `waterpomppoelie`; `dynamo` op bank links met eigen `dynamopoelie` en ventilator. Beide poelies draaien met de juiste overbrenging.
+- `thermostaathuis` met dop op het inlaatspruitstuk; `slangen`: twee verwarmingsslangen met klemmen, van de nippels op de waterpomp naar nippels op het inlaatspruitstuk.
+- `verdeler` achterop (gietalu voet, rode kap met 8 torens) en `bougiekabels`: per bank een bundel langs het klepdeksel naar de torens, met kapjes op de bougies. Eén onderdeel, beweegt in fase 0.
+- `oliefilter` (bank rechts), `peilstok` (chroom), `motorsteun_links` en `motorsteun_rechts` (plaat, rubberblok en beugel met voetplaat; er is geen chassis, dus de voetplaat is het eind).
+- Exploded: kabels `op` 2,4 en slangen `voor` 1,3 in fase 0, samen met de V-riem, oliefilter, peilstok en motorsteunen; poelies en verdeler in fase 1; waterpomp en dynamo in fase 2. Alle nieuwe onderdelen hebben een infokaart en zijn met de muis te raken (verdeler, oliefilter en motorsteun rechts vanaf de achterkant).
+
+Draw calls op "hoog": 813–823 afhankelijk van het standpunt (budget ±1000).

@@ -4,7 +4,7 @@ Een interactieve 3D-V8 met een roots-supercharger. De hele motor zit in één HT
 
 ## Openen
 
-Open `v8-motor.html` in een moderne browser (Chrome of Edge aanbevolen). Er is een internetverbinding nodig: Three.js en de path tracer worden van jsDelivr geladen.
+Open `v8-motor.html` in een moderne browser (Chrome of Edge aanbevolen). Er is een internetverbinding nodig: Three.js, de path tracer, de studio-HDRI en de normal maps worden van jsDelivr geladen. Lukt het laden van de HDRI of de normal maps niet, dan valt de motor terug op een ingebouwde omgeving en zelfgetekende normal maps.
 
 Lokaal serveren kan ook:
 
@@ -42,13 +42,19 @@ De path tracer wordt pas geladen als je de foto-modus opent.
 | three | 0.170.0 | |
 | three-gpu-pathtracer | 0.0.23 | Laatste versie die met r170 werkt; nieuwere vragen r180+ |
 | three-mesh-bvh | 0.8.3 | |
+| @pmndrs/assets | 1.7.0 | Poly Haven-HDRI `studio` en normal maps |
 
 ## Aanpassen
 
-Alle instelbare waarden staan bovenaan het script in constanten: `MATEN` (geometrie), `KLEPTIMING`, `GASKLEP`, `EXPLODE`, `SHOW`, `FOTO` en `KLEUREN`.
+Alle instelbare waarden staan bovenaan het script in constanten: `MATEN` (geometrie), `KLEPTIMING`, `GASKLEP`, `EXPLODE`, `SHOW`, `FOTO` en `KLEUREN`. Voor het uiterlijk ook:
+
+- `OMGEVING`: welke HDRI, intensiteit, draaiing en welke normal maps.
+- `BLOKAFWERKING`: kleur van motorblok en koppen, `'zwart'` (zijdeglans gelakt), `'rood'` of `'alu'`.
+- `BLOWER`, `CARB`, `HAT`, `RIEM` en `VR`: maten van blower, carburateurs, hat, blowerriem en accessoireriem.
 
 ## Voortgang
 
 - **Fase 1:** motor, crossplane-krukas, klepmechaniek, blower, gaskleppen, studioverlichting
 - **Fase 2:** exploded view, hover/klik met infokaart, doorkijk, show-modus, reset camera
 - **Fase 3:** foto-modus met path tracing
+- **Realistischer uiterlijk:** studio-HDRI en nieuwe materialen, geribde blower met twee carburateurs, brede getande riem, geribde klepdeksels, waterpomp, dynamo, verdeler, bougiekabels en andere accessoires. Zie `claude/voortgang.md`.

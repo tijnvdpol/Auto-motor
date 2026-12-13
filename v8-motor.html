@@ -237,6 +237,10 @@ const EXPLODE = {
   onderdelen: {
     luchtinlaat:       ['op', 5.0, 0],  gaskleppen:     ['op', 5.0, 0],
     carburateur:       ['op', 3.8, 0],  brandstofleiding: ['op', 3.8, 0],
+    vriem:             ['voor', 1.6, 0], bougiekabels:  ['op', 2.4, 0], slangen:     ['voor', 1.3, 0],
+    oliefilter:        ['zij', 1.0, 0], peilstok:       ['voor', 1.2, 0], motorsteun: ['zij', 1.2, 0],
+    waterpomppoelie:   ['voor', 1.4, 1], dynamopoelie:  ['voor', 1.4, 1], verdeler:   ['achter', 1.4, 1], thermostaathuis: ['voor', 1.0, 1],
+    waterpomp:         ['voor', 0.95, 2], dynamo:       ['zij', 1.3, 2],
     uitlaatspruitstuk: ['zij', 1.6, 0], blowerriem:     ['voor', 2.0, 0],
     blowerhuis:        ['op', 3.0, 1],  klepdeksel:     ['bank', 2.6, 1],
     carterpan:         ['neer', 1.8, 1], krukaspoelie:  ['voor', 1.2, 1], blowerpoelie: ['voor', 1.2, 1],
@@ -621,6 +625,9 @@ const MAT = {
     normalMap: normaalKopie('korrel', 12, 1), normalScale: V2(0.35, 0.35) }),
   ketting: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: riemTextuur(), metalness: 0.9, roughness: 0.4 }),
   binnen: new THREE.MeshPhysicalMaterial({ color: 0x0c0c0d, metalness: 0.4, roughness: 0.6 }),
+  vriem: new THREE.MeshPhysicalMaterial({ color: KLEUREN.rubber, map: riemTextuur(), metalness: 0, roughness: 0.8,
+    normalMap: normaalKopie('korrel', 20, 1), normalScale: V2(0.3, 0.3) }),
+  oliefilter: new THREE.MeshPhysicalMaterial({ color: 0x0f1012, metalness: 0.3, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.2 }),
   gevlochten: new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: vlechtTextuur(), metalness: 1, roughness: 0.38 }),
   // Geanodiseerd aluminium (AN-fittingen): gekleurd metaal, satijnglans
   anodized: new THREE.MeshPhysicalMaterial({ color: 0xc4161c, metalness: 0.85, roughness: 0.3, roughnessMap: tex.vegen }),
@@ -1357,7 +1364,9 @@ function bouwRiemaandrijving() {
   const omtrekTanden = n => Math.round(2 * Math.PI * n / RIEM_STEEK);
   const kp = maakOnderdeel('krukaspoelie', 'Krukaspoelie');
   kp.explodeGroep.position.z = RIEM.z;
-  voegMesh(kp, poelieGeo(KRUKPOELIE_STRAAL, omtrekTanden(KRUKPOELIE_STRAAL)), MAT.gepolijstAlu, 'krukaspoelie');
+  voegMesh(kp, samen([poelieGeo(KRUKPOELIE_STRAAL, omtrekTanden(KRUKPOELIE_STRAAL)),
+    vPoelieGeo(VR.krukas.r, 0.2).translate(0, 0, VR.z - RIEM.z), cilinderZ(0.22, RIEM.z - VR.z).translate(0, 0, (VR.z - RIEM.z) / 2)]),
+    MAT.gepolijstAlu, 'krukaspoelie');
   voegMesh(kp, boutenKrans(0.17, 6, (RIEM.breedte + 0.06) / 2 + 0.12, 0.035, 0.05), MAT.chroom, 'krukaspoelie_bouten');
   D.krukaspoelie = kp;
 
@@ -1383,6 +1392,207 @@ function bouwRiemaandrijving() {
   MAT.ketting.map.repeat.set(k.lengte / 0.06, 1);
   voegMesh(kt, k.geo, MAT.ketting, 'distributieketting');
   D.ketting = { lengte: k.lengte, straal: 0.26 };
+}
+
+// --- Accessoires voorop: waterpomp en dynamo, aangedreven door een eigen V-riem achter de blowerriem ---
+const VR = {
+  z: 3.05, breedte: 0.15, dikte: 0.085, steek: 0.07,
+  krukas: { x: 0, y: 0, r: 0.5 }, dynamo: { x: 1.32, y: 1.62, r: 0.22 }, waterpomp: { x: 0, y: 1.62, r: 0.38 },
+};
+// Poelie met één V-groef (groefbodem op straal r)
+function vPoelieGeo(r, naaf = 0.13) {
+  return draaiZ([[naaf, -0.11], [r + 0.08, -0.11], [r + 0.08, -0.085], [r, -0.035], [r, 0.035], [r + 0.08, 0.085],
+    [r + 0.08, 0.11], [naaf, 0.11], [naaf, -0.11]], 56);
+}
+// Riempad rond cirkels die tegen de klok in op de omtrek liggen (convex): raaklijnen buitenom plus bogen
+function riemRond(cirkels, stapGraden = 2) {
+  const n = cirkels.length, raak = [];
+  for (let i = 0; i < n; i++) {
+    const A = cirkels[i], B = cirkels[(i + 1) % n], d = Math.hypot(B.x - A.x, B.y - A.y);
+    raak.push(Math.atan2(B.y - A.y, B.x - A.x) - Math.acos((A.r - B.r) / d));    // normaalhoek van de raaklijn A → B
+  }
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const C = cirkels[(i + 1) % n];
+    let van = raak[i], tot = raak[(i + 1) % n];
+    while (tot < van) tot += Math.PI * 2;
+    const m = Math.max(2, Math.ceil((tot - van) / (stapGraden * DEG)));
+    for (let k = 0; k <= m; k++) { const t = van + (tot - van) * k / m; pts.push(V2(C.x + C.r * Math.cos(t), C.y + C.r * Math.sin(t))); }
+    // rechte stuk naar de volgende cirkel, met tussenpunten zodat de spline strak blijft
+    const D2 = cirkels[(i + 2) % n], t2 = raak[(i + 1) % n], q = V2(D2.x + D2.r * Math.cos(t2), D2.y + D2.r * Math.sin(t2));
+    const p0 = pts[pts.length - 1].clone();
+    for (let k = 1; k < 16; k++) pts.push(p0.clone().lerp(q, k / 16));
+  }
+  return pts;
+}
+
+function bouwAccessoires() {
+  const { krukas: K, dynamo: DY, waterpomp: W } = VR;
+  // V-riem (met tanden aan de binnenkant, een "cogged" riem), loopt mee met de krukas
+  const vr = maakOnderdeel('vriem', 'Accessoireriem');
+  const half = VR.dikte / 2;
+  const pad = riemRond([K, DY, W].map(c => ({ x: c.x, y: c.y, r: c.r + half })));
+  const riem = getandeRiem(pad, VR.z, VR.breedte, VR.dikte, 0.022, VR.steek);
+  MAT.vriem.map.repeat.set(riem.nTanden, 1);
+  voegMesh(vr, riem.geo, MAT.vriem, 'vriem');
+  D.vriem = { straal: K.r + half, lengte: riem.lengte, zetTanden: riem.zetTanden };
+
+  // Waterpomp: huis op het distributiedeksel, twee armen naar de cilinderbanken, nippels voor de slangen
+  const wp = maakOnderdeel('waterpomp', 'Waterpomp');
+  const wpDelen = [
+    draaiZ([[0.001, -0.07], [0.4, -0.07], [0.44, -0.03], [0.44, 0.03], [0.36, 0.08], [0.16, 0.1], [0.14, 0.2], [0.001, 0.2]], 48)
+      .translate(W.x, W.y, 2.87),
+  ];
+  for (const s of [-1, 1]) {
+    const arm = new THREE.CatmullRomCurve3([V3(s * 0.25, W.y - 0.2, 2.86), V3(s * 0.62, W.y - 0.45, 2.8), V3(s * 0.85, 0.95, 2.62), V3(s * 0.88, 0.92, 2.5)]);
+    wpDelen.push(new THREE.TubeGeometry(arm, 24, 0.11, 16, false));
+    wpDelen.push(cilinderZ(0.17, 0.06, 24).translate(s * 0.88, 0.92, 2.53));           // flens tegen het blok
+    wpDelen.push(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16).translate(s * 0.55, 1.98, 2.84));   // slangnippel
+  }
+  voegMesh(wp, samen(wpDelen), MAT.gietAlu, 'waterpomp', true);
+  const wpp = maakOnderdeel('waterpomppoelie', 'Waterpomppoelie');
+  wpp.explodeGroep.position.set(W.x, W.y, VR.z);
+  voegMesh(wpp, samen([vPoelieGeo(W.r), boutenKrans(0.1, 4, 0.13, 0.03, 0.04)]), MAT.gepolijstAlu, 'waterpomppoelie');
+  D.waterpomppoelie = wpp;
+
+  // Dynamo: geribd huis met beugel naar het blok; poelie met ventilator draait mee
+  const dy = maakOnderdeel('dynamo', 'Dynamo');
+  dy.bank = BANKEN.links;
+  const dyDelen = [draaiZ([[0.001, -0.2], [0.33, -0.2], [0.38, -0.15], [0.38, 0.12], [0.3, 0.18], [0.1, 0.2], [0.08, 0.3], [0.001, 0.3]], 40)
+    .translate(DY.x, DY.y, 2.72)];
+  for (let i = 0; i < 12; i++) dyDelen.push(new THREE.BoxGeometry(0.05, 0.05, 0.3).translate(0, 0.39, 0).rotateZ(i / 12 * Math.PI * 2).translate(DY.x, DY.y, 2.7));
+  dyDelen.push(new THREE.BoxGeometry(0.5, 0.1, 0.12).rotateZ(0.65).translate(DY.x - 0.42, DY.y - 0.36, 2.58));   // beugel
+  dyDelen.push(cilinderZ(0.07, 0.12, 6).translate(DY.x - 0.62, DY.y - 0.52, 2.58));
+  voegMesh(dy, samen(dyDelen), MAT.gietAlu, 'dynamo');
+  const dyp = maakOnderdeel('dynamopoelie', 'Dynamopoelie');
+  dyp.explodeGroep.position.set(DY.x, DY.y, VR.z);
+  const fan = [vPoelieGeo(DY.r, 0.06), cilinderZ(0.3, 0.025, 32).translate(0, 0, -0.14)];
+  for (let i = 0; i < 10; i++) fan.push(new THREE.BoxGeometry(0.035, 0.14, 0.07).translate(0, 0.26, -0.14).rotateZ(i / 10 * Math.PI * 2));
+  voegMesh(dyp, samen(fan), MAT.staal, 'dynamopoelie');
+  D.dynamopoelie = dyp;
+
+  // Thermostaathuis op de voorkant van het inlaatspruitstuk, met een afgedopte uitgang (er is geen radiateur)
+  const th = maakOnderdeel('thermostaathuis', 'Thermostaathuis');
+  const hals = new THREE.CatmullRomCurve3([V3(0, 2.95, 2.1), V3(0, 3.0, 2.28), V3(0, 3.12, 2.42), V3(0, 3.18, 2.52)]);
+  voegMesh(th, samen([
+    extrudeerZ(afgerondeRechthoek(-0.24, 2.8, 0.24, 3.1, 0.05), 0.1, 0.02).translate(0, 0, 2.1),
+    new THREE.TubeGeometry(hals, 20, 0.1, 20, false),
+    draaiZ([[0.001, 0], [0.13, 0], [0.13, 0.06], [0.1, 0.09], [0.001, 0.09]], 32).rotateX(-0.45).translate(0, 3.18, 2.52),   // dop
+    ...[-1, 1].map(s => new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6).rotateX(Math.PI / 2).translate(s * 0.17, 2.95, 2.17)),
+  ]), MAT.gepolijstAlu, 'thermostaathuis');
+
+  // Verwarmingsslangen van de waterpomp naar het inlaatspruitstuk, met slangklemmen
+  const sl = maakOnderdeel('slangen', 'Verwarmingsslangen');
+  const slangen = [], klemmen = [];
+  for (const s of [-1, 1]) {
+    const pts = [V3(s * 0.55, 2.04, 2.84), V3(s * 0.56, 2.3, 2.86), V3(s * 0.62, 2.68, 2.6), V3(s * 0.62, 2.72, 2.28), V3(s * 0.62, 2.72, 2.12)];
+    const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    slangen.push(new THREE.TubeGeometry(c, 40, 0.075, 14, false));
+    // nippel op het spruitstuk
+    slangen.push(cilinderZ(0.055, 0.12, 16).translate(s * 0.62, 2.72, 2.1));
+    for (const t of [0.04, 0.96]) {
+      const p = c.getPointAt(t), tg = c.getTangentAt(t);
+      klemmen.push(new THREE.TorusGeometry(0.085, 0.018, 8, 24).applyMatrix4(
+        new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 0, 1), tg))).translate(p.x, p.y, p.z));
+    }
+  }
+  voegMesh(sl, samen(slangen), MAT.rubber, 'slangen');
+  voegMesh(sl, samen(klemmen), MAT.chroom, 'slangen_klemmen');
+}
+
+// --- Ontsteking: verdeler achter in de V, acht bougiekabels in een bundel langs de klepdeksels ---
+const VERDELER = { x: 0, z: -2.42, yTop: 3.13, rKap: 0.3 };
+function bouwOntsteking() {
+  const v = maakOnderdeel('verdeler', 'Verdeler');
+  const { x: vx, z: vz, yTop } = VERDELER;
+  voegMesh(v, samen([
+    draaiY([[0.001, 1.6], [0.11, 1.6], [0.11, 2.3], [0.17, 2.36], [0.19, 2.72], [0.001, 2.72]], 32).translate(vx, 0, vz),
+    new THREE.BoxGeometry(0.42, 0.05, 0.16).translate(vx, 2.3, vz),                       // klem
+  ]), MAT.gietAlu, 'verdeler');
+  // Kap met acht torentjes in een krans
+  const torens = [];
+  for (let i = 0; i < 8; i++) torens.push(VERDELER.hoek(i));
+  voegMesh(v, samen([
+    draaiY([[0.001, 2.7], [VERDELER.rKap, 2.7], [VERDELER.rKap, 2.86], [0.26, yTop - 0.12], [0.001, yTop - 0.1]], 40).translate(vx, 0, vz),
+    ...torens.map(t => draaiY([[0.001, 0], [0.055, 0], [0.055, 0.12], [0.04, 0.15], [0.001, 0.15]], 12).translate(t.x, yTop - 0.15, t.z)),
+  ]), MAT.rood, 'verdeler_kap');
+
+  // Bougiekabels: per bank in een bundel langs de buitenkant van het klepdeksel, achterom naar de verdeler
+  const bk = maakOnderdeel('bougiekabels', 'Bougiekabels');
+  const kabels = [], kapjes = [];
+  for (const bank of [BANKEN.links, BANKEN.rechts]) {
+    const uit = -bank.binnen, sx = Math.sign(bank.beta);
+    const cil = cilinders.filter(c => c.bank === bank).sort((a, b) => b.z - a.z);   // van voor naar achter
+    const zAchter = bank.zVerschuif - (3 * MATEN.cilAfstand + 1.1) / 2 - 0.2;
+    // torentjes aan deze kant van de verdeler, van voor naar achter
+    const torens = [0, 1, 2, 3, 4, 5, 6, 7].map(VERDELER.hoek).filter(t => Math.sign(t.x - vx) === sx).sort((a, b) => b.z - a.z);
+    cil.forEach((c, k) => {
+      const w = (x, y, z) => bankNaarWereld(bank, uit * x, y, z);
+      const bundelY = DEK + 0.78 + 0.065 * k, bundelX = 0.70 + 0.02 * k;
+      const t = torens[k];
+      const pts = [
+        w(1.12, DEK + 0.2, c.z), w(1.2, DEK + 0.42, c.z), w(bundelX + 0.08, bundelY - 0.05, c.z - 0.12),
+        w(bundelX, bundelY, c.z - 0.4),
+        w(bundelX, bundelY, zAchter + 0.1), w(bundelX - 0.15, bundelY + 0.15, zAchter - 0.1),
+        V3(vx + sx * 0.9, yTop + 0.18 + 0.03 * k, vz - 0.2 + 0.06 * k),
+        V3(t.x + (t.x - vx) * 0.6, yTop + 0.16, t.z + (t.z - vz) * 0.6), V3(t.x, yTop + 0.03, t.z),
+      ];
+      kabels.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 120, 0.032, 8, false));
+      // bougiekapje (boot) op de bougie, en een tule op het torentje
+      kapjes.push(new THREE.CylinderGeometry(0.055, 0.05, 0.22, 16).rotateZ(-uit * Math.PI / 2).translate(uit * 1.05, DEK + 0.2, c.z)
+        .rotateZ(-bank.beta));
+      kapjes.push(new THREE.CylinderGeometry(0.045, 0.06, 0.1, 16).translate(t.x, yTop + 0.02, t.z));
+    });
+  }
+  voegMesh(bk, samen([...kabels, ...kapjes]), MAT.rubber, 'bougiekabels');
+}
+VERDELER.hoek = i => { const a = (i + 0.5) / 8 * Math.PI * 2; return { x: VERDELER.x + Math.cos(a) * 0.2, z: VERDELER.z + Math.sin(a) * 0.2 }; };
+
+// --- Oliefilter, peilstok en motorsteunen ---
+function bouwBlokdelen() {
+  // Oliefilter schuin op de zijwand van het blok (rechterkant)
+  const R = BANKEN.rechts, of = maakOnderdeel('oliefilter', 'Oliefilter');
+  of.bank = R;
+  const as = bankNaarWereld(R, -1, 0).normalize();               // loodrecht op de zijwand, naar buiten-onder
+  const wand = V3(-1.44, 0.33, -0.95);
+  const filter = samen([
+    draaiY([[0.001, 0], [0.16, 0], [0.16, 0.06], [0.21, 0.08], [0.21, 0.5], [0.17, 0.56], [0.001, 0.56]], 40),
+    ...[0.18, 0.26, 0.34, 0.42].map(y => new THREE.TorusGeometry(0.212, 0.012, 6, 40).rotateX(Math.PI / 2).translate(0, y, 0)),
+  ]).applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), as)))
+    .translate(wand.x, wand.y, wand.z);
+  voegMesh(of, filter, MAT.oliefilter, 'oliefilter');
+
+  // Peilstok voor de linkerkant van het distributiedeksel, met een chromen lus als handvat
+  const ps = maakOnderdeel('peilstok', 'Peilstok');
+  const buis = new THREE.CatmullRomCurve3([V3(-1.2, 0.3, 2.45), V3(-1.22, 0.32, 2.62), V3(-1.28, 0.7, 2.68), V3(-1.3, 2.5, 2.66), V3(-1.3, 2.62, 2.66)], false, 'centripetal');
+  voegMesh(ps, samen([
+    new THREE.TubeGeometry(buis, 40, 0.03, 10, false),
+    new THREE.CylinderGeometry(0.035, 0.035, 0.08, 12).translate(-1.3, 2.66, 2.66),
+    new THREE.TorusGeometry(0.08, 0.018, 8, 24).translate(-1.3, 2.78, 2.66),
+  ]), MAT.chroom, 'peilstok');
+
+  // Motorsteunen: plaat tegen het blok, rubberblok, beugel met voetplaat (zonder chassis: de voetplaat is het eind)
+  for (const bank of [BANKEN.links, BANKEN.rechts]) {
+    const kant = bank.id, sx = Math.sign(bank.beta), ms = maakOnderdeel(`motorsteun_${kant}`, `Motorsteun ${kant}`);
+    ms.bank = bank;
+    const n = bankNaarWereld(bank, -bank.binnen, 0).normalize();     // normaal van de zijwand, naar buiten
+    const wand = V3(sx * 1.47, 0.36, 0.55), z = wand.z;
+    const op = p => p;
+    const draai = new THREE.Matrix4().makeRotationZ(-bank.beta);
+    const plaat = d => new THREE.BoxGeometry(0.06, 0.5, 0.42).applyMatrix4(draai).translate(wand.x + n.x * d, wand.y + n.y * d, z);
+    const staal = [plaat(0.04), plaat(0.36)];
+    const voet = V3(wand.x + n.x * 0.4 + sx * 0.12, -0.55, z);
+    staal.push(new THREE.BoxGeometry(0.06, 0.7, 0.42).translate(voet.x - sx * 0.03, -0.25, z));
+    staal.push(new THREE.BoxGeometry(0.42, 0.05, 0.5).translate(voet.x + sx * 0.15, -0.6, z));
+    for (const dz of [-0.16, 0.16]) staal.push(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 6).translate(voet.x + sx * 0.25, -0.55, z + dz));
+    for (const dz of [-0.13, 0.13]) staal.push(new THREE.CylinderGeometry(0.035, 0.035, 0.05, 6).rotateZ(Math.PI / 2 - bank.beta)
+      .translate(wand.x + n.x * 0.4, wand.y + n.y * 0.4, z + dz));
+    voegMesh(ms, samen(staal), MAT.staal, `motorsteun_${kant}`);
+    const rubber = new THREE.CylinderGeometry(0.17, 0.17, 0.26, 28)
+      .applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V3(0, 1, 0), n)))
+      .translate(wand.x + n.x * 0.2, wand.y + n.y * 0.2, z);
+    voegMesh(ms, rubber, MAT.rubber, `motorsteun_${kant}_rubber`);
+  }
 }
 
 // --- Distributiedeksel en carterpan ---
@@ -1457,6 +1667,9 @@ bouwBlower();
 bouwRiemaandrijving();
 bouwDeksels();
 bouwHeaders();
+bouwAccessoires();
+bouwOntsteking();
+bouwBlokdelen();
 
 // Basisposities onthouden (nodig voor exploded view in fase 2)
 for (const o of onderdelen) o.explodeGroep.userData.basis = o.explodeGroep.position.clone();
@@ -1482,6 +1695,11 @@ function zetMotorstand(theta) {
   MAT.riem.map.offset.x = (theta * D.riem.straal / D.riem.lengte) * MAT.riem.map.repeat.x;
   MAT.riem.normalMap.offset.x = MAT.riem.map.offset.x / 4;
   D.riem.zetTanden(MAT.riem.map.offset.x);
+  // Accessoireriem: waterpomp en dynamo draaien sneller naarmate hun poelie kleiner is
+  D.waterpomppoelie.bewegingsGroep.rotation.z = -theta * VR.krukas.r / VR.waterpomp.r;
+  D.dynamopoelie.bewegingsGroep.rotation.z = -theta * VR.krukas.r / VR.dynamo.r;
+  MAT.vriem.map.offset.x = (theta * D.vriem.straal / D.vriem.lengte) * MAT.vriem.map.repeat.x;
+  D.vriem.zetTanden(MAT.vriem.map.offset.x);
   MAT.ketting.map.offset.x = (theta * D.ketting.straal / D.ketting.lengte) * MAT.ketting.map.repeat.x;
 
   for (const c of cilinders) {
@@ -1662,6 +1880,18 @@ const INFO = {
   brandstofleiding: 'Gevlochten leidingen brengen de benzine van een verdeelblok met drukregelaar naar de vier vlotterkamers. De regelaar houdt de druk constant, zodat beide carburateurs evenveel brandstof krijgen.',
   gaskleppen: 'Drie vlinderkleppen op één as, verbonden met het gaspedaal. Hoe verder open, hoe meer lucht de blower krijgt en hoe harder de motor kan.',
   uitlaatspruitstuk: 'Voert de uitlaatgassen af via vier aparte bochten die samenkomen in één verzamelpijp. Zo hinderen de cilinders elkaar niet.',
+  waterpomp: 'Pompt koelvloeistof door het blok en de cilinderkoppen. De twee armen voeren het water naar beide cilinderbanken.',
+  waterpomppoelie: 'Wordt door de accessoireriem aangedreven. Hij is kleiner dan de V-groef op de krukaspoelie en draait dus sneller dan de krukas.',
+  dynamo: 'Wekt stroom op voor de ontsteking en laadt de accu. De ventilator achter de poelie houdt hem koel.',
+  dynamopoelie: 'De kleinste poelie van de motor: daardoor draait de dynamo ruim twee keer zo snel als de krukas, zodat hij ook stationair genoeg stroom levert.',
+  vriem: 'Een V-riem met kleine inkepingen aan de binnenkant, zodat hij soepel om de kleine poelies buigt. Hij drijft de waterpomp en de dynamo aan, los van de blowerriem.',
+  verdeler: 'Verdeelt de hoogspanning over de acht bougies, precies in de ontstekingsvolgorde 1-8-4-3-6-5-7-2. Hij draait mee met de nokkenas, op halve krukassnelheid.',
+  bougiekabels: 'Acht kabels van de verdelerkap naar de bougies. Per cilinderbank lopen ze in een bundel langs de klepdeksels, uit de buurt van de hete headers.',
+  oliefilter: 'Haalt vuil uit de motorolie voordat die naar de lagers gaat. Het filter wordt bij een onderhoudsbeurt gewoon vervangen.',
+  peilstok: 'Hiermee controleer je het oliepeil: trek hem eruit, veeg hem af, steek hem terug en kijk tot waar de olie komt.',
+  motorsteun: 'Houdt de motor in het chassis. Het rubberblok dempt de trillingen, zodat je ze in de auto minder voelt.',
+  slangen: 'Verwarmingsslangen: hete koelvloeistof van het inlaatspruitstuk gaat via de kachel terug naar de waterpomp.',
+  thermostaathuis: 'Hierin zit de thermostaat, die pas opengaat als de motor warm is. De uitgang naar de radiateur is hier afgedopt.',
   carterpan: 'Het oliereservoir onder de motor. De oliepomp haalt hier de smeerolie vandaan voor alle draaiende delen.',
   distributiedeksel: 'Dekt de distributieketting af die de krukas met de nokkenas verbindt.',
   distributieketting: 'Verbindt de krukas met de nokkenas. Het tandwiel op de nokkenas is twee keer zo groot, dus die draait half zo snel.',
@@ -1686,7 +1916,9 @@ function liveRegel(o) {
     return regel;
   }
   if (['krukas', 'vliegwiel', 'krukaspoelie'].includes(soort)) return `${f(tpm)} tpm`;
-  if (['nokkenas', 'distributieketting'].includes(soort)) return `${f(tpm / 2)} tpm (halve krukassnelheid)`;
+  if (['nokkenas', 'distributieketting', 'verdeler'].includes(soort)) return `${f(tpm / 2)} tpm (halve krukassnelheid)`;
+  if (['waterpomp', 'waterpomppoelie'].includes(soort)) return `Waterpomp: ${f(tpm * VR.krukas.r / VR.waterpomp.r)} tpm`;
+  if (['dynamo', 'dynamopoelie'].includes(soort)) return `Dynamo: ${f(tpm * VR.krukas.r / VR.dynamo.r)} tpm`;
   if (soort.startsWith('blower')) return `Blower: ${f(tpm * BLOWER_OVERBRENGING)} tpm`;
   if (['gaskleppen', 'luchtinlaat', 'carburateur'].includes(soort)) return `Gasklep ${Math.round(gasStand * 100)}% open`;
   return '';
