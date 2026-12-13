@@ -826,7 +826,7 @@ function bouwKrukas() {
   for (let p = 0; p < 3; p++) tappen.push([penZ(p + 1) + webZ, penZ(p) - webZ]);
   tappen.push([-2.56, penZ(3) - webZ]);
   for (const [a, b] of tappen) delen.push(cilinderZ(rHoofd, b - a).translate(0, 0, (a + b) / 2));
-  delen.push(cilinderZ(0.2, 0.8).translate(0, 0, 2.95));                    // neus naar de poelie
+  delen.push(cilinderZ(0.2, RIEM.z - 2.45).translate(0, 0, (RIEM.z + 2.45) / 2));   // neus naar de poelies
   delen.push(cilinderZ(0.45, 0.08).translate(0, 0, -2.6));                  // flens voor het vliegwiel
   // Kettingwiel voor de nokkenas-aandrijving (achter het distributiedeksel)
   delen.push(cilinderZ(0.2, 0.08).translate(0, 0, 2.64));
@@ -1027,18 +1027,30 @@ function bouwKoppen() {
 
     const dk = maakOnderdeel(`klepdeksel_${kant}`, `Klepdeksel ${kant}`);
     inBank(dk, bank, bank.zVerschuif);
-    const xm = bin * 0.12;
-    const dekselVorm = afgerondeRechthoek(xm - 0.6, DEK + MATEN.kopHoogte, xm + 0.6, DEK + 1.3, 0.2);
-    voegMesh(dk, extrudeerZ(dekselVorm, lengte - 0.12, 0.08, 1, 32), MAT.rood, `klepdeksel_${kant}`, true);
-    // Gepolijste ribben en een ontluchter bovenop
-    const ribben = [];
-    for (const dx of [-0.36, -0.18, 0, 0.18, 0.36]) {
-      ribben.push(extrudeerZ(afgerondeRechthoek(xm + dx - 0.025, DEK + 1.26, xm + dx + 0.025, DEK + 1.35, 0.02), lengte - 0.9, 0.02));
+    const xm = bin * 0.12, L = lengte - 0.12, yTop = DEK + 1.3;
+    const zOnt = 1.55 * (bank === BANKEN.links ? -1 : 1);     // plek van de ontluchter, daar geen vinnen
+    const rood = [
+      extrudeerZ(afgerondeRechthoek(xm - 0.6, DEK + MATEN.kopHoogte + 0.04, xm + 0.6, yTop, 0.2), L, 0.08, 1, 32),
+      // flens onderaan waar de bouten door gaan
+      extrudeerZ(afgerondeRechthoek(xm - 0.68, DEK + MATEN.kopHoogte, xm + 0.68, DEK + MATEN.kopHoogte + 0.07, 0.025), L + 0.06, 0.025),
+    ];
+    // Dikke, afgeronde vinnen dwars over de bovenkant
+    const vin = extrudeerZ(afgerondeRechthoek(-0.05, yTop - 0.08, 0.05, yTop + 0.1, 0.045), 0.92, 0.035, 1, 12).rotateY(Math.PI / 2);
+    const nVin = 13, vinStap = (L - 0.7) / (nVin - 1);
+    for (let i = 0; i < nVin; i++) {
+      const z = -L / 2 + 0.35 + i * vinStap;
+      if (Math.abs(z - zOnt) < 0.3) continue;
+      rood.push(vin.clone().translate(xm, 0, z));
     }
-    voegMesh(dk, samen(ribben), MAT.gepolijstAlu, `klepdeksel_${kant}_ribben`, true);
-    const ontluchter = draaiY([[0.001, 0], [0.16, 0], [0.16, 0.12], [0.12, 0.16], [0.001, 0.16]], 32)
-      .translate(xm + bin * 0.0, DEK + 1.3, 1.55 * (bank === BANKEN.links ? -1 : 1));
-    voegMesh(dk, ontluchter, MAT.chroom, `ontluchter_${kant}`);
+    voegMesh(dk, samen(rood), MAT.rood, `klepdeksel_${kant}`, true);
+    // Chroom: rij bevestigingsbouten langs beide randen en een rond ontluchtingsdopje
+    const chroom = [draaiY([[0.001, 0], [0.15, 0], [0.16, 0.02], [0.16, 0.1], [0.13, 0.15], [0.06, 0.17], [0.001, 0.17]], 32)
+      .translate(xm, yTop - 0.02, zOnt)];
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) {
+      const z = -L / 2 + 0.18 + i * (L - 0.36) / 8;
+      chroom.push(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 6).translate(xm + s * 0.64, DEK + MATEN.kopHoogte + 0.095, z));
+    }
+    voegMesh(dk, samen(chroom), MAT.chroom, `klepdeksel_${kant}_bouten`);
   }
 }
 
@@ -1123,7 +1135,7 @@ function bouwBlower() {
   // Chroom: snuit naar de poelie en alle bouten (boutenkrans op de platen, rij langs de voet)
   const zKast = zVoor + plaatD / 2 + 0.23;
   const chroom = [
-    cilinderZ(0.24, 0.66).translate(0, BLOWER.y, 2.6 + (zKast - 2.3)),
+    cilinderZ(0.24, RIEM.z - 0.15 - zKast).translate(0, BLOWER.y, (RIEM.z - 0.15 + zKast) / 2),
     boutenKrans(0.8, 10, zKast + 0.02, 0.04, 0.04).scale(1.12, 0.75, 1).translate(0, BLOWER.y, 0),
     ...boutenRand(-plaatB, y0, plaatB, y1, 0.09, 6, 5, zVoor + plaatD / 2 + 0.02),
     ...boutenRand(-plaatB, y0, plaatB, y1, 0.09, 6, 5, zAchter - plaatD / 2 - 0.02),
@@ -1262,35 +1274,107 @@ function bouwHat() {
 }
 
 // --- Poelies en blower-aandrijfriem (getand) ---
+// De blowerriem zit vooraan; daarachter is ruimte voor de V-riem van waterpomp en dynamo.
 const BLOWERPOELIE_STRAAL = KRUKPOELIE_STRAAL / BLOWER_OVERBRENGING;
-const RIEM = { z: 3.05, breedte: 0.24, dikte: 0.06, tand: 0.035 };
+const RIEM = { z: 3.6, breedte: 0.40, dikte: 0.06, tand: 0.035, tandHoogte: 0.035, flens: 0.16 };
+// Gepolijste poelie: tandkrans tussen twee grote flenzen, en een opengewerkte schijf met ronde gaten naar de naaf
 function poelieGeo(r, tanden) {
-  const w = RIEM.breedte + 0.06;
-  const lichaam = draaiZ([[0.001, -w / 2 - 0.05], [r + 0.1, -w / 2 - 0.05], [r + 0.1, -w / 2], [r, -w / 2],
-    [r, w / 2], [r + 0.1, w / 2], [r + 0.1, w / 2 + 0.05], [0.25, w / 2 + 0.05], [0.2, w / 2 + 0.12], [0.001, w / 2 + 0.12]], 72);
-  return samen([lichaam, tandkrans(r, tanden, w, RIEM.tand, 0.04)]);
+  const w = RIEM.breedte + 0.06, f = RIEM.flens, rb = r - 0.07;
+  const krans = draaiZ([[rb, -w / 2], [r, -w / 2], [r, w / 2], [rb, w / 2]], 72);
+  const flenzen = [-1, 1].map(s => draaiZ([[rb, -0.025], [r + f - 0.02, -0.025], [r + f, -0.005], [r + f, 0.005],
+    [r + f - 0.02, 0.025], [rb, 0.025]], 72).translate(0, 0, s * (w / 2 + 0.025)));
+  // Schijf met gaten (verzonken achter de voorste flens)
+  const schijf = new THREE.Shape().absarc(0, 0, rb + 0.01, 0, Math.PI * 2, false);
+  const nGat = r > 0.6 ? 6 : 5, rGat = rb * 0.24;
+  for (let i = 0; i < nGat; i++) {
+    const hoek = (i + 0.5) / nGat * Math.PI * 2;
+    schijf.holes.push(new THREE.Path().absarc(Math.cos(hoek) * rb * 0.58, Math.sin(hoek) * rb * 0.58, rGat, 0, Math.PI * 2, true));
+  }
+  schijf.holes.push(new THREE.Path().absarc(0, 0, 0.12, 0, Math.PI * 2, true));
+  const web = extrudeerZ(schijf, 0.08, 0.015, 1, 40).translate(0, 0, w / 2 - 0.12);
+  const naaf = draaiZ([[0.12, -w / 2 - 0.05], [0.24, -w / 2 - 0.05], [0.24, w / 2 + 0.06], [0.2, w / 2 + 0.12], [0.12, w / 2 + 0.12]], 48);
+  return samen([krans, ...flenzen, web, naaf, tandkrans(r, tanden, w, RIEM.tand, 0.04)]);
 }
+
+// Getande riem met een rechthoekige doorsnede. De tanden aan de binnenkant schuiven mee met de riem:
+// alleen de binnenste hoekpunten worden per frame verplaatst (geen nieuwe geometrie, geen extra draw call).
+function getandeRiem(pad, z, breedte, dikte, tandHoogte, steek) {
+  const curve = new THREE.CatmullRomCurve3(pad.map(p => V3(p.x, p.y, z)), true, 'centripetal');
+  const lengte = curve.getLength(), nTanden = Math.round(lengte / steek), N = nTanden * 10;
+  let opp = 0; for (let i = 0; i < pad.length; i++) { const p = pad[i], q = pad[(i + 1) % pad.length]; opp += p.x * q.y - q.x * p.y; }
+  const uitw = opp > 0 ? 1 : -1;                     // naar buiten wijzende normaal, ongeacht de looprichting
+  const c = [], n = [], pt = V3(0, 0, 0), tg = V3(0, 0, 0);
+  for (let i = 0; i <= N; i++) {
+    curve.getPointAt((i % N) / N, pt); curve.getTangentAt((i % N) / N, tg);
+    c.push([pt.x, pt.y]); n.push([uitw * tg.y, -uitw * tg.x]);
+  }
+  const pos = new Float32Array((N + 1) * 8 * 3), nor = new Float32Array((N + 1) * 8 * 3), uv = new Float32Array((N + 1) * 8 * 2);
+  const zet = (k, x, y, zz, nx, ny, nz, u, v) => { pos.set([x, y, zz], k * 3); nor.set([nx, ny, nz], k * 3); uv.set([u, v], k * 2); };
+  const b2 = breedte / 2, d2 = dikte / 2;
+  for (let i = 0; i <= N; i++) {
+    const [cx, cy] = c[i], [nx, ny] = n[i], u = i / N, k = i * 8;
+    const ox = cx + nx * d2, oy = cy + ny * d2, ix = cx - nx * d2, iy = cy - ny * d2;
+    zet(k, ox, oy, z + b2, nx, ny, 0, u, 1); zet(k + 1, ox, oy, z - b2, nx, ny, 0, u, 0);          // buitenkant
+    zet(k + 2, ix, iy, z + b2, -nx, -ny, 0, u, 1); zet(k + 3, ix, iy, z - b2, -nx, -ny, 0, u, 0);  // binnenkant (tanden)
+    zet(k + 4, ox, oy, z + b2, 0, 0, 1, u, 1); zet(k + 5, ix, iy, z + b2, 0, 0, 1, u, 0.8);        // zijkant voor
+    zet(k + 6, ox, oy, z - b2, 0, 0, -1, u, 1); zet(k + 7, ix, iy, z - b2, 0, 0, -1, u, 0.8);      // zijkant achter
+  }
+  const index = [];
+  const vlak = (a, b, normaal) => {
+    // driehoeken tussen (a, b) op ring i en i+1; omdraaien als de normaal de verkeerde kant op wijst
+    const p0 = V3(...pos.slice(a * 3, a * 3 + 3)), p1 = V3(...pos.slice(b * 3, b * 3 + 3)), p2 = V3(...pos.slice((a + 8) * 3, (a + 8) * 3 + 3));
+    const om = p1.sub(p0).cross(p2.sub(p0)).dot(normaal) < 0;
+    for (let i = 0; i < N; i++) {
+      const a0 = a + i * 8, b0 = b + i * 8, a1 = a0 + 8, b1 = b0 + 8;
+      if (om) index.push(a0, a1, b0, b0, a1, b1); else index.push(a0, b0, a1, b0, b1, a1);
+    }
+  };
+  vlak(0, 1, V3(n[0][0], n[0][1], 0)); vlak(2, 3, V3(-n[0][0], -n[0][1], 0)); vlak(4, 5, V3(0, 0, 1)); vlak(6, 7, V3(0, 0, -1));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  // Tandprofiel over één steek (0–1): trapezium dat samenvalt met de donkere band van de riemtextuur
+  const tand = f => f < 0.06 ? f / 0.06 : f < 0.34 ? 1 : f < 0.40 ? (0.40 - f) / 0.06 : 0;
+  let vorige = null;
+  function zetTanden(fase) {                 // fase = verschuiving in steken (zelfde als de textuur-offset)
+    if (fase === vorige) return;
+    vorige = fase;
+    for (let i = 0; i <= N; i++) {
+      const f = (((i / N) * nTanden + fase) % 1 + 1) % 1, h = d2 + tandHoogte * tand(f);
+      const x = c[i][0] - n[i][0] * h, y = c[i][1] - n[i][1] * h;
+      for (const k of [2, 3, 5, 7]) { pos[(i * 8 + k) * 3] = x; pos[(i * 8 + k) * 3 + 1] = y; }
+    }
+    geo.attributes.position.needsUpdate = true;
+  }
+  zetTanden(0);
+  geo.computeBoundingSphere();
+  return { geo, lengte, nTanden, zetTanden };
+}
+
 function bouwRiemaandrijving() {
   const omtrekTanden = n => Math.round(2 * Math.PI * n / RIEM_STEEK);
   const kp = maakOnderdeel('krukaspoelie', 'Krukaspoelie');
   kp.explodeGroep.position.z = RIEM.z;
   voegMesh(kp, poelieGeo(KRUKPOELIE_STRAAL, omtrekTanden(KRUKPOELIE_STRAAL)), MAT.gepolijstAlu, 'krukaspoelie');
-  voegMesh(kp, boutenKrans(0.36, 6, RIEM.breedte / 2 + 0.1, 0.05, 0.06), MAT.chroom, 'krukaspoelie_bouten');
+  voegMesh(kp, boutenKrans(0.17, 6, (RIEM.breedte + 0.06) / 2 + 0.12, 0.035, 0.05), MAT.chroom, 'krukaspoelie_bouten');
   D.krukaspoelie = kp;
 
   const bp = maakOnderdeel('blowerpoelie', 'Blowerpoelie');
   bp.explodeGroep.position.set(0, BLOWER.y, RIEM.z);
   voegMesh(bp, poelieGeo(BLOWERPOELIE_STRAAL, omtrekTanden(BLOWERPOELIE_STRAAL)), MAT.gepolijstAlu, 'blowerpoelie');
-  voegMesh(bp, boutenKrans(0.24, 5, RIEM.breedte / 2 + 0.1, 0.045, 0.06), MAT.chroom, 'blowerpoelie_bouten');
+  voegMesh(bp, boutenKrans(0.17, 5, (RIEM.breedte + 0.06) / 2 + 0.12, 0.035, 0.05), MAT.chroom, 'blowerpoelie_bouten');
   D.blowerpoelie = bp;
 
   const rm = maakOnderdeel('blowerriem', 'Blower-aandrijfriem');
   const extra = RIEM.tand + RIEM.dikte / 2;
   const pad = omhullendePunten(0, 0, KRUKPOELIE_STRAAL + extra, 0, BLOWER.y, BLOWERPOELIE_STRAAL + extra, 2, 24);
-  const { geo, lengte } = platteRiem(pad, RIEM.z, RIEM.breedte, RIEM.dikte);
-  MAT.riem.map.repeat.set(lengte / RIEM_STEEK, 1);
-  voegMesh(rm, geo, MAT.riem, 'blowerriem');
-  D.riem = { onderdeel: rm, lengte, straal: KRUKPOELIE_STRAAL + extra };
+  const riem = getandeRiem(pad, RIEM.z, RIEM.breedte, RIEM.dikte, RIEM.tandHoogte, RIEM_STEEK);
+  MAT.riem.map.repeat.set(riem.nTanden, 1);
+  MAT.riem.normalMap.repeat.set(riem.nTanden / 4, 1);
+  voegMesh(rm, riem.geo, MAT.riem, 'blowerriem');
+  D.riem = { onderdeel: rm, lengte: riem.lengte, straal: KRUKPOELIE_STRAAL + extra, zetTanden: riem.zetTanden };
 
   // Distributieketting achter het deksel (zichtbaar met "doorkijk")
   const kt = maakOnderdeel('distributieketting', 'Distributieketting');
@@ -1396,6 +1480,8 @@ function zetMotorstand(theta) {
   D.rotor2.bewegingsGroep.rotation.z = +theta * BLOWER_OVERBRENGING;
   // Riem en ketting: textuur schuift mee met de omtreksnelheid
   MAT.riem.map.offset.x = (theta * D.riem.straal / D.riem.lengte) * MAT.riem.map.repeat.x;
+  MAT.riem.normalMap.offset.x = MAT.riem.map.offset.x / 4;
+  D.riem.zetTanden(MAT.riem.map.offset.x);
   MAT.ketting.map.offset.x = (theta * D.ketting.straal / D.ketting.lengte) * MAT.ketting.map.repeat.x;
 
   for (const c of cilinders) {
@@ -1564,13 +1650,13 @@ const INFO = {
   klep_uitlaat: 'Gaat open tijdens de uitlaatslag, zodat de zuiger de verbrande gassen naar de headers kan duwen.',
   klepveer: 'Trekt de klep weer dicht zodra de nok voorbij is. Je ziet hem samengedrukt worden als de klep opengaat.',
   cilinderkop: 'Sluit de cilinders aan de bovenkant af. Hierin zitten de kleppen, de in- en uitlaatkanalen en de bougies.',
-  klepdeksel: 'Dekt het klepmechaniek af en houdt de olie binnen. De rode lak en de gepolijste ribben zijn puur voor de show.',
+  klepdeksel: 'Dekt het klepmechaniek af en houdt de olie binnen. De vinnen helpen een beetje met koelen, maar zijn vooral voor de show. Via het ontluchtingsdopje kan overdruk uit het carter weg.',
   inlaatspruitstuk: 'Verdeelt de samengeperste lucht van de blower over alle acht cilinders.',
   blowerhuis: 'Het huis van de roots-supercharger. De rotors hierin pompen veel meer lucht de motor in dan hij zelf zou aanzuigen, en dus meer vermogen.',
   blowerrotor: 'Twee in elkaar grijpende rotors met drie lobben, die tegengesteld en 1,5× zo snel als de krukas draaien. Ze schuiven lucht van boven naar beneden.',
   blowerpoelie: 'Wordt door de riem aangedreven en laat de blower draaien. Hij is kleiner dan de krukaspoelie en draait daardoor 1,5× zo snel.',
   krukaspoelie: 'Zit voorop de krukas en drijft via de getande riem de blower aan.',
-  blowerriem: 'Een getande riem die niet kan slippen, zodat de blower altijd precies in de pas loopt met de krukas.',
+  blowerriem: 'Een brede getande riem die niet kan slippen: de tanden aan de binnenkant grijpen in de poelies, zodat de blower altijd precies in de pas loopt met de krukas.',
   luchtinlaat: 'Hier zuigt de blower zijn lucht aan, via drie ronde monden die zoveel mogelijk lucht vangen. De platte schep met ribben staat op de twee carburateurs.',
   carburateur: 'Een vierkeel-carburateur: hij mengt benzine door de lucht die via de hat binnenkomt. Er staan er twee achter elkaar; een stang verbindt de gashendels, zodat ze samen opengaan. De blower perst het mengsel daarna de motor in.',
   brandstofleiding: 'Gevlochten leidingen brengen de benzine van een verdeelblok met drukregelaar naar de vier vlotterkamers. De regelaar houdt de druk constant, zodat beide carburateurs evenveel brandstof krijgen.',

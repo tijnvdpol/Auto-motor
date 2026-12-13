@@ -35,3 +35,11 @@ Draw calls op "hoog": 755 (ongewijzigd).
 - Startbeeld iets ruimer (`CAMERA_START`), zodat de hogere hat niet tegen de bovenrand komt.
 
 Draw calls op "hoog": 763.
+
+## Stap 3 · Riemaandrijving en klepdeksels
+
+- Blowerriem: breder (0,40 i.p.v. 0,24), met rechthoekige doorsnede en tanden aan de binnenkant. De tanden lopen mee met de krukas (`zetTanden` verschuift per beeld alleen de binnenhoekpunten; geen extra meshes). Instelbaar in `RIEM`.
+- Poelies: opengewerkte schijf met gaten, naaf en grotere flenzen. Overbrenging blijft 1,5×. De riem staat nu op z 3,6 (was 3,05), zodat er achter hem ruimte is voor de V-riem van stap 4; blowersnuit en krukasneus zijn verlengd tot de poelies.
+- Klepdeksels: rood gelakt met 13 dikke dwarsvinnen, flens met 18 bouten langs de rand en een chromen ontluchtingsdop.
+
+Draw calls op "hoog": 755 (de opengewerkte poelies zijn samengevoegd, dus netto minder dan na stap 2).
