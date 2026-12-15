@@ -45,7 +45,7 @@ De motor werkt technisch goed (fase 1–3), maar oogt als een nette CAD-render: 
 - Richting: de referentiefoto (street machine met blower), 10-12-2026.
 - Los in de studio, niets eromheen.
 - Aanpak 2.
-- Motorblok en koppen: open vraag (zie onderaan).
+- Motorblok en koppen: zwart gelakt (besloten, zie onderaan).
 
 ## Ontwerp per stap
 
@@ -79,6 +79,6 @@ Elke stap is los te bekijken en wordt een eigen commit. Na elke stap volgt een k
 - Geen losse eindjes: wat geen tegenhanger heeft, krijgt een afsluitdop.
 - Kabels en slangen gaan bij exploded view als geheel in de eerste golf weg.
 
-## Open vraag voor Tijn
+## Besloten: kleur motorblok
 
-Kleur van motorblok en cilinderkoppen: zwart gelakt (voorstel), rood gelakt, of aluminium (ruwer en donkerder gegoten). Instelbaar met de constante `BLOKAFWERKING`.
+Kleur van motorblok en cilinderkoppen: zwart gelakt. Tijn koos op 15-12-2026 voor het voorstel; rood gelakt en aluminium vielen af. Blijft instelbaar met de constante `BLOKAFWERKING`.

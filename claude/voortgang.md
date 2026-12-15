@@ -12,7 +12,7 @@ Ontwerp: `claude/ontwerp-realistischer-uiterlijk.md`. Testen: `claude/test/READM
   - Rubber (riem, later slangen en kabels): mat, iets grijzig, met normal map `0021`.
   - Headers: geborsteld RVS met normal map `0004`; aanloopkleur blauw → goud → staal via vertexkleuren. Iridescence is weg.
   - Terugval voor de normal maps: zelfgetekende normal maps uit dezelfde ruis.
-- Motorblok en koppen: `BLOKAFWERKING = 'zwart'` (zijdeglans gelakt), het voorstel uit de open vraag. Ook `'rood'` en `'alu'` werken.
+- Motorblok en koppen: `BLOKAFWERKING = 'zwart'` (zijdeglans gelakt); Tijn heeft voor zwart gekozen. `'rood'` en `'alu'` werken ook nog.
 - Foto-modus:
   - De equirect-omgeving wordt opnieuw gemaakt als de HDRI na de vorige foto binnenkwam.
   - Drie grote lichtvlakken (`FOTO.lichtvlakken`): de studio-HDRI heeft zwarte doeken rondom, waardoor gepolijst metaal in de path tracer anders vooral zwart spiegelt.
